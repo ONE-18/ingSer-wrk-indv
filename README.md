@@ -4,9 +4,9 @@ Proyecto de clase: desarrollo en `/home/dev/ingSer` (lxc-dev) y despliegue futur
 
 ## Estado y seguimiento
 
-H1, H2.1 y H2.2 aceptados. La base incluye usuario PostgreSQL específico, SQLAlchemy síncrono y un **`schema.sql` inicial**, sin gestor de migraciones, con las tres entidades de la página9: usuarios, incidencias y comentarios. H2.3 implementa crear y consultar detalle de incidencias; está pendiente de revisión humana. Todavía no existe interfaz web. No hay autenticación, sesiones ni roles de acceso en la aplicación. La cuenta técnica de PostgreSQL sí es obligatoria según la guía.
+H1, H2.1 y H2.2 aceptados. La base incluye usuario PostgreSQL específico, SQLAlchemy síncrono y un **`schema.sql` inicial**, sin gestor de migraciones, con las tres entidades de la página9: usuarios, incidencias y comentarios. H2.3 (crear y consultar detalle) está aceptado y publicado en su rama, sin merge implícito a master. H3.1 (modelo completo) está aceptado. H2.4 tiene verificación entregada, todavía pendiente de aceptación explícita; no se cierra con este objetivo. H3.2 añade listado paginado, PUT y DELETE y está pendiente de revisión humana, sin despliegue. Todavía no existe interfaz web. No hay autenticación, sesiones ni roles de acceso en la aplicación. La cuenta técnica de PostgreSQL sí es obligatoria según la guía.
 
-Objetivos, decisiones, pruebas y entregas: https://project-viewer.proxlocal.duckdns.org/projects/ingSer-wrk-indv. Los cambios de H2.3 están pendientes de revisión del usuario: **no hacer commit antes de su aprobación; al aprobar los cambios y crear el commit, también hacer push de la rama y verificarlo**. Sin merge ni despliegue implícitos. Los avisos de commits se dan solo en la conversación.
+Objetivos, decisiones, pruebas y entregas: https://project-viewer.proxlocal.duckdns.org/projects/ingSer-wrk-indv. Los cambios de H3.2 están pendientes de revisión del usuario: **no hacer commit antes de su aprobación; al aprobar los cambios y crear el commit, también hacer push de la rama y verificarlo**. Sin merge ni despliegue implícitos. Los avisos de commits se dan solo en la conversación.
 
 Se mantiene `*.md` con excepción de `!README.md`. PLAN.md, DECISIONES.md y otros Markdown locales pueden seguir ignorados como apoyo histórico; no son la única fuente del estado vigente.
 
@@ -95,25 +95,33 @@ Las pruebas se conservan en `/home/dev/ingSer-tests/`, **fuera de la carpeta del
 
 Las pruebas focalizadas locales usan el único PostgreSQL, sin otro servicio ni base de pruebas. Para acceder desde el host Linux se descubre su IP privada bridge y se pasa como `DB_HOST`, sin publicar5432. La inicialización se prueba desde cero y aditivamente sobre incidencias existentes, con esquemas UUID temporales de la misma base, propiedad de `servicedesk_app`; se revierten sus transacciones y se retiran vacíos sin CASCADE. Las pruebas sobre `public` usan marcadores UUID, rollback o limpieza selectiva, nunca truncados ni borrado de datos ajenos.
 
-Se verifican los campos exactos de las tres entidades, email único, claves foráneas, nulabilidad, estados/prioridades, UTC y valores predeterminados, borrado de usuario referenciado rechazado, borrado de incidencia con sus comentarios conservando usuario, repetición del SQL sin pérdida de filas y lectura/escritura SQLAlchemy. Además se prueban POST/GET, errores, valores predeterminados y OpenAPI/Swagger con la aplicación ASGI real mediante `httpx.ASGITransport` y `AsyncClient`, sin mocks de API y con persistencia PostgreSQL real comprobada por SELECT. Es un recorrido HTTP en proceso: no acredita escucha TCP, proxy, TLS ni portabilidad de la VM. Tras verificaciones que arrancan una base inicialmente detenida se restituye su estado detenido.
+Se verifican los campos exactos de las tres entidades, email único, claves foráneas, nulabilidad, estados/prioridades, UTC y valores predeterminados, borrado de usuario referenciado rechazado, borrado de incidencia con sus comentarios conservando usuario, repetición del SQL sin pérdida de filas y lectura/escritura SQLAlchemy. Además se prueban CRUD/listado paginado, errores, valores predeterminados, cascada conservando usuarios y OpenAPI/Swagger con la aplicación ASGI real mediante `httpx.ASGITransport` y `AsyncClient`, sin mocks de API y con persistencia PostgreSQL real comprobada por SELECT. Es un recorrido HTTP en proceso: no acredita escucha TCP, proxy, TLS ni portabilidad de la VM. Tras verificaciones que arrancan una base inicialmente detenida se restituye su estado detenido.
 
 Puertos previstos de la VM:22 para SSH por claves,443 para Nginx/HTTPS y80 solo si se usa para redirección. API/BD no publicadas. Su exposición efectiva y TLS se comprobarán al desplegar los componentes. No modificar servicios ajenos del LXC compartido ni hacer reboot para estas pruebas.
 
-## API de incidencias (H2.3, pendiente de revisión)
+## API de incidencias (H3.2, pendiente de revisión)
 
 Solo se implementan estos endpoints de negocio:
 
 | Método y ruta | Resultado |
 | --- | --- |
 | `POST /api/incidents` | `201`, incidencia persistida |
+| `GET /api/incidents?offset=0&limit=20` | `200`, array de incidencias ordenado por id ASC |
 | `GET /api/incidents/{incident_id}` | `200`, detalle de la incidencia |
+| `PUT /api/incidents/{incident_id}` | `200`, incidencia reemplazada |
+| `DELETE /api/incidents/{incident_id}` | `204`, sin cuerpo |
 
-Entrada POST: objeto JSON con `title` y `description` de tipo string obligatorios, sin límites de longitud ni reglas adicionales. `priority` es opcional, predeterminado `medium`, valores `low/medium/high/critical`; `status` es opcional, predeterminado `open`, valores `open/in_progress/resolved/closed`. No se admite null para estos campos. La salida contiene `id` entero, `title`, `description`, `priority`, `status`, `created_at` y `updated_at` (fechas ISO8601 UTC).
+Entrada POST y PUT: objeto JSON con `title` y `description` de tipo string obligatorios, sin límites de longitud ni reglas adicionales. `priority` es opcional, predeterminado `medium`, valores `low/medium/high/critical`; `status` es opcional, predeterminado `open`, valores `open/in_progress/resolved/closed`. No se admite null para estos campos. La salida contiene `id` entero, `title`, `description`, `priority`, `status`, `created_at` y `updated_at` (fechas ISO8601 UTC).
 
-El POST confirma la transacción y recarga la fila antes de responder; cada petición usa una sesión corta, que revierte cualquier transacción no confirmada al cerrarse. GET usa la clave primaria. No se crean tablas desde la API ni se ocultan errores de base de datos como respuestas de éxito.
+POST y PUT confirman la transacción y recargan la fila antes de responder; cada petición usa una sesión corta, que revierte cualquier transacción no confirmada al cerrarse. GET de detalle usa la clave primaria. No se crean tablas desde la API ni se ocultan errores de base de datos como respuestas de éxito.
 
-- GET inexistente: `404`, `{"detail":"Incidencia no encontrada"}`.
-- Identificador no entero, JSON mal formado, campos obligatorios ausentes, tipos o literales inválidos: `422`, sin insertar filas. Respuesta estándar de validación `{"detail":[{"loc":["body","title"],"msg":"Field required","type":"missing"}]}`; puede contener información adicional de validación.
+- GET de detalle, PUT o DELETE inexistente: `404`, `{"detail":"Incidencia no encontrada"}`.
+- Identificador no entero, JSON mal formado, campos obligatorios ausentes, tipos o literales inválidos: `422`, sin insertar, modificar ni borrar filas. Los parámetros offset/limit inválidos también devuelven 422. Respuesta estándar de validación `{"detail":[{"loc":["body","title"],"msg":"Field required","type":"missing"}]}`; puede contener información adicional de validación.
+
+El listado devuelve un array JSON directamente, sin envoltorio, total ni metadatos. `offset` es entero >=0 (predeterminado0) y `limit` entero de1 a100 (predeterminado20); orden estable por `id ASC`, array vacío si no quedan filas. No incluye filtros, búsqueda ni orden configurable. Estos valores y la forma de paginar son elecciones propuestas de implementación, no requisitos adicionales de la guía. Cada petición consulta el estado actual: no se ofrece una instantánea entre páginas concurrentes.
+
+PUT sustituye los cuatro campos de entrada: `title` y `description` obligatorios; omitir `priority` o `status` los restablece a `medium` y `open`, no conserva los anteriores. Mantiene `id` y `created_at`; el ORM cambia `updated_at` cuando hay modificación efectiva. No hay PATCH. DELETE confirma una única transacción de borrado físico; PostgreSQL elimina los comentarios por la FK CASCADE y conserva los usuarios, sin borrados manuales parciales ni endpoints HTTP de comentarios.
+
 - Contrato JSON OpenAPI en `/openapi.json`, con tipos, respuestas y ejemplo de entrada; Swagger integrado en `/docs`. Su HTML se ha comprobado en proceso, no se ha probado cargar sus recursos externos en un navegador.
 
 Ejemplos para cuando exista un servidor accesible: `API_BASE_URL` debe apuntar a la base real elegida por el operador (sin barra final). **Aquí no se ha desplegado ni asignado URL/puerto a la API.** `INCIDENT_ID` se obtiene del POST anterior.
@@ -125,13 +133,19 @@ curl --fail-with-body -X POST "$API_BASE_URL/api/incidents" \
   -d '{"title":"No se puede imprimir","description":"La impresora no responde"}'
 : "${INCIDENT_ID:?Usa el id devuelto por el POST}"
 curl --fail-with-body "$API_BASE_URL/api/incidents/$INCIDENT_ID"
+curl --fail-with-body "$API_BASE_URL/api/incidents?offset=0&limit=20"
+curl --fail-with-body -X PUT "$API_BASE_URL/api/incidents/$INCIDENT_ID" \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Impresora revisada","description":"Sustituir datos de la incidencia","priority":"low","status":"resolved"}'
+curl --fail-with-body -X DELETE "$API_BASE_URL/api/incidents/$INCIDENT_ID"
 ```
 
 La verificación local se ejecuta desde la raíz del código con `INGSER_ROOT` y `PYTHONPATH` apuntando a esa raíz, `DB_HOST` igual a la IP privada bridge del único `db` ya preparado, y:
 
 ```bash
 UV_PYTHON_DOWNLOADS=never uv run --locked --offline --python /usr/bin/python3 \
-  python -m pytest -q -p no:cacheprovider /home/dev/ingSer-tests/test_incident_api.py
+  python -m pytest -q -p no:cacheprovider /home/dev/ingSer-tests/test_incident_api.py \
+  /home/dev/ingSer-tests/test_incident_crud.py
 ```
 
-No se incluyen listado, PUT, DELETE, comentarios HTTP, autenticación, web, servicio API en Compose ni despliegue VM; corresponden a objetivos posteriores. No se añaden dependencias, servicios ni puertos por estas pruebas.
+No se incluyen comentarios HTTP, autenticación, web, servicio API en Compose ni despliegue VM; corresponden a objetivos posteriores. No se añaden dependencias, servicios ni puertos por estas pruebas.

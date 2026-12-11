@@ -3,8 +3,9 @@ from datetime import datetime
 from functools import lru_cache
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import make_engine
@@ -67,3 +68,45 @@ def read_incident(incident_id: int):
         if incident is None:
             raise HTTPException(status_code=404, detail="Incidencia no encontrada")
         return IncidentRead.model_validate(incident)
+
+
+@app.get(
+    "/api/incidents", response_model=list[IncidentRead],
+    summary="Listar incidencias por id ascendente",
+)
+def list_incidents(offset: int = Query(default=0, ge=0), limit: int = Query(default=20, ge=1, le=100)):
+    with Session(get_engine()) as session:
+        incidents = session.scalars(select(Incident).order_by(Incident.id).offset(offset).limit(limit))
+        return [IncidentRead.model_validate(incident) for incident in incidents]
+
+
+@app.put(
+    "/api/incidents/{incident_id}", response_model=IncidentRead,
+    summary="Reemplazar una incidencia",
+    responses={404: {"model": IncidentNotFound, "description": "Incidencia no encontrada"}},
+)
+def replace_incident(incident_id: int, payload: IncidentCreate):
+    with Session(get_engine()) as session:
+        incident = session.get(Incident, incident_id)
+        if incident is None:
+            raise HTTPException(status_code=404, detail="Incidencia no encontrada")
+        for field, value in payload.model_dump().items():
+            setattr(incident, field, value)
+        session.commit()
+        session.refresh(incident)
+        return IncidentRead.model_validate(incident)
+
+
+@app.delete(
+    "/api/incidents/{incident_id}", status_code=204, response_class=Response,
+    summary="Eliminar una incidencia y sus comentarios",
+    responses={404: {"model": IncidentNotFound, "description": "Incidencia no encontrada"}},
+)
+def delete_incident(incident_id: int):
+    with Session(get_engine()) as session:
+        incident = session.get(Incident, incident_id)
+        if incident is None:
+            raise HTTPException(status_code=404, detail="Incidencia no encontrada")
+        session.delete(incident)
+        session.commit()
+    return Response(status_code=204)

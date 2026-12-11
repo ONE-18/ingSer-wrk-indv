@@ -1,1 +1,15 @@
 *.md
+!README.md
+PLAN.md
+DECISIONES.md
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.env
+.env.*
+!.env.example
+secrets/
+data/
+backups/
+reports/

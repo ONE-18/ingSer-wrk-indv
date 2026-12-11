@@ -1,0 +1,14 @@
+// Entornos, metadatos y secretos: independientes en cada equipo.
+.venv
+venv
+.git
+.env
+.env.*
+__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+node_modules
+// Secretos y almacenamiento PostgreSQL: solo en el servidor.
+/secrets
+/data

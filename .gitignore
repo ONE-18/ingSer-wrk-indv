@@ -1,7 +1,5 @@
 *.md
 !README.md
-PLAN.md
-DECISIONES.md
 .venv/
 __pycache__/
 .pytest_cache/
@@ -13,3 +11,4 @@ secrets/
 data/
 backups/
 reports/
+tests/

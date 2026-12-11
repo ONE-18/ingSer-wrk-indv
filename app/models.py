@@ -1,10 +1,19 @@
-"""Dominio mínimo de H2.1: usuarios y comentarios se incorporarán en H3."""
+"""Entidades de la página 9: usuarios, incidencias y comentarios."""
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, Identity, Integer, String, Text, func, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Identity, Integer, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
+
+
+class User(Base):
+    __tablename__ = "users"
+    __table_args__ = {"schema": "public"}
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    email: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
 
 
 class Incident(Base):
@@ -25,3 +34,18 @@ class Incident(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.clock_timestamp(),
     )
+
+
+class Comment(Base):
+    __tablename__ = "comments"
+    __table_args__ = {"schema": "public"}
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    incident_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("public.incidents.id", ondelete="CASCADE"), nullable=False,
+    )
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("public.users.id", ondelete="RESTRICT"), nullable=False,
+    )
+    comment: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

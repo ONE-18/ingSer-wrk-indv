@@ -4,9 +4,9 @@ Proyecto de clase: desarrollo en `/home/dev/ingSer` (lxc-dev) y despliegue futur
 
 ## Estado y seguimiento
 
-H1, H2.1 y H2.2 aceptados. La base incluye usuario PostgreSQL específico, SQLAlchemy síncrono y un **`schema.sql` inicial**, sin gestor de migraciones, con las tres entidades de la página9: usuarios, incidencias y comentarios. H2.3 (crear y consultar detalle) está aceptado y publicado en su rama, sin merge implícito a master. H3.1 (modelo completo) está aceptado. H2.4 tiene verificación entregada, todavía pendiente de aceptación explícita; no se cierra con este objetivo. H3.2 (listado paginado, PUT y DELETE) está aceptado y publicado en su rama, sin merge a master ni despliegue. H3.3 añade GET/POST de comentarios y el contrato API, pendiente de revisión humana. Todavía no existe interfaz web. No hay autenticación, sesiones ni roles de acceso en la aplicación. La cuenta técnica de PostgreSQL sí es obligatoria según la guía.
+H1, H2.1 y H2.2 aceptados. La base incluye usuario PostgreSQL específico, SQLAlchemy síncrono y un **`schema.sql` inicial**, sin gestor de migraciones, con las tres entidades de la página9: usuarios, incidencias y comentarios. H2.3 (crear y consultar detalle) está aceptado y publicado en su rama, sin merge implícito a master. H3.1 (modelo completo) está aceptado. H2.4 tiene verificación entregada, todavía pendiente de aceptación explícita; no se cierra con este objetivo. H3.2 (listado paginado, PUT y DELETE) está aceptado y publicado en su rama, sin merge a master ni despliegue. H3.3 (GET/POST de comentarios y contrato API) está aceptado y publicado en su rama, sin merge implícito. H3.4 añade /health y está pendiente de revisión humana. Todavía no existe interfaz web. No hay autenticación, sesiones ni roles de acceso en la aplicación. La cuenta técnica de PostgreSQL sí es obligatoria según la guía.
 
-Objetivos, decisiones, pruebas y entregas: https://project-viewer.proxlocal.duckdns.org/projects/ingSer-wrk-indv. Los cambios de H3.3 están pendientes de revisión del usuario: **no hacer commit antes de su aprobación; al aprobar los cambios y crear el commit, también hacer push de la rama y verificarlo**. Sin merge ni despliegue implícitos. Los avisos de commits se dan solo en la conversación.
+Objetivos, decisiones, pruebas y entregas: https://project-viewer.proxlocal.duckdns.org/projects/ingSer-wrk-indv. Los cambios de H3.4 están pendientes de revisión del usuario: **no hacer commit antes de su aprobación; al aprobar los cambios y crear el commit, también hacer push de la rama y verificarlo**. Sin merge ni despliegue implícitos. Los avisos de commits se dan solo en la conversación.
 
 Se mantiene `*.md` con excepción de `!README.md`. PLAN.md, DECISIONES.md y otros Markdown locales pueden seguir ignorados como apoyo histórico; no son la única fuente del estado vigente.
 
@@ -89,7 +89,30 @@ La simplificación no elimina ni reconstruye las tablas existentes. Esta copia c
 
 No introducir credenciales en URLs, `.env`, argumentos o logs. Datos, secretos, entornos e informes se mantienen fuera de Git y del contexto de imagen. La API se implementa en `app/main.py`; importar el módulo no lee secretos ni abre conexiones. El motor se crea de forma diferida al atender la primera petición de datos. No hay servidor TCP ni despliegue de API en este objetivo.
 
+## Salud de API y PostgreSQL (H3.4, pendiente de revisión)
+
+`GET /health` comprueba la disponibilidad de PostgreSQL mediante `SELECT 1` con el mismo usuario técnico y configuración privada de la aplicación. Devuelve:
+
+| HTTP | Cuerpo JSON |
+| --- | --- |
+| `200` | `{"status":"ok","database":"ok"}` |
+| `503` | `{"status":"error","database":"unavailable"}` |
+
+La respuesta no incluye errores del driver, hosts, rutas de secretos ni credenciales. También devuelve `503` si la configuración de base de datos no es válida o no se puede leer su secreto. Importar la aplicación o consultar OpenAPI no abre conexiones ni lee el secreto.
+
+Cada comprobación abre y cierra una conexión corta con el driver psycopg ya instalado, reutilizando `database_url()`, sin esperar al pool de peticiones de negocio ni modificar su configuración. `connect_timeout=2` acota la conexión según libpq y `statement_timeout=2000` limita cada sentencia a 2 segundos. Son límites de conexión/servidor, **no un plazo total estricto del HTTP**, especialmente durante resolución DNS o conexión a varias direcciones. No hay reintentos propios ni infraestructura adicional. `SELECT 1` comprueba acceso a la base; no demuestra corrección de esquema, CRUD o recuperación de todos los flujos.
+
+- **Salud:** estado actual de API y su dependencia, reflejado en `/health`.
+- **Proceso vivo (liveness):** que el proceso responde no implica que PostgreSQL esté disponible; un `503` no debe provocar por sí solo bucles de reinicio de la API. No se añade otro endpoint ni política de reinicio.
+- **Métrica:** medición que permite analizar estado o evolución; la instrumentación corresponde a la Parte 2 y no sustituye `/health`.
+- **Log:** registro de eventos y errores para diagnóstico, no una respuesta de estado.
+- **Alerta:** notificación ante una condición definida, basada en las señales observadas; no se implementa en este objetivo.
+
+Cuando exista un servidor accesible: `curl --fail-with-body "$API_BASE_URL/health"`, usando la URL real del operador. El contrato `200/503` figura en OpenAPI. No se ha desplegado aquí un servidor TCP, proxy o TLS. Una comprobación local con destino rechazado permite verificar `503` sin detener PostgreSQL; no equivale a simular la caída y recuperación real de la dependencia, ni al reinicio API/VM de la guía.
+
 ## Pruebas locales, fuera de Git
+
+La estrategia vigente **no es TDD**: desarrollar funcionalidad y realizar comprobaciones breves. Las pruebas de aceptación se limitan a la guía: objetivo H4.P (#57) para Parte 1 y objetivos operativos correspondientes para Parte 2, según decisión #110 de Project Viewer. No se exige RED/GREEN, cobertura, CI, un framework ni ampliar la suite por cada cambio. Las pruebas existentes se conservan como apoyo y se reutilizan solo cuando sean pertinentes.
 
 Las pruebas se conservan en `/home/dev/ingSer-tests/`, **fuera de la carpeta del código y del repositorio**. No existe un directorio `tests/` dentro de esta copia; se mantiene su exclusión en `.gitignore` para evitar reintroducirlo. Las pruebas no se incluyen en un clon ni en el despliegue y no son un requisito de arranque. Las dependencias de desarrollo se conservan para las verificaciones locales. Para ejecutarlas desde la raíz del código se establece `INGSER_ROOT` con esa raíz y se pasa la carpeta externa a pytest; los resultados se registran en Project Viewer.
 
@@ -99,7 +122,7 @@ Se verifican los campos exactos de las tres entidades, email único, claves for�
 
 Puertos previstos de la VM:22 para SSH por claves,443 para Nginx/HTTPS y80 solo si se usa para redirección. API/BD no publicadas. Su exposición efectiva y TLS se comprobarán al desplegar los componentes. No modificar servicios ajenos del LXC compartido ni hacer reboot para estas pruebas.
 
-## API de incidencias y comentarios (H3.2 aceptado; H3.3 pendiente de revisión)
+## API de incidencias y comentarios (H3.2 y H3.3 aceptados)
 
 Solo se implementan estos endpoints de negocio:
 

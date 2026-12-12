@@ -3,12 +3,13 @@ from datetime import datetime
 from functools import lru_cache
 from typing import Literal
 
+import psycopg
 from fastapi import FastAPI, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db import make_engine
+from app.db import database_url, make_engine
 from app.models import Comment, Incident, User
 
 
@@ -60,6 +61,11 @@ class CommentRead(BaseModel):
 
 class CommentNotFound(BaseModel):
     detail: str
+
+
+class HealthRead(BaseModel):
+    status: Literal["ok", "error"]
+    database: Literal["ok", "unavailable"]
 
 
 app = FastAPI(title="ServiceDesk", version="0.1.0")
@@ -175,3 +181,21 @@ def create_comment(incident_id: int, payload: CommentCreate):
         session.commit()
         session.refresh(comment)
         return CommentRead.model_validate(comment)
+
+
+@app.get(
+    "/health", response_model=HealthRead,
+    summary="Comprobar API y disponibilidad de PostgreSQL",
+    responses={503: {"model": HealthRead, "description": "Base de datos no disponible o configuración inválida"}},
+)
+def health(response: Response):
+    try:
+        with psycopg.connect(
+            **database_url().translate_connect_args(username="user", database="dbname"),
+            connect_timeout=2, options="-c timezone=UTC -c statement_timeout=2000",
+        ) as connection:
+            connection.execute("SELECT 1").fetchone()
+    except (psycopg.Error, ValueError):
+        response.status_code = 503
+        return HealthRead(status="error", database="unavailable")
+    return HealthRead(status="ok", database="ok")

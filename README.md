@@ -4,9 +4,9 @@ Proyecto de clase: desarrollo en `/home/dev/ingSer` (lxc-dev) y despliegue futur
 
 ## Estado y seguimiento
 
-H1, H2.1 y H2.2 aceptados. La base incluye usuario PostgreSQL específico, SQLAlchemy síncrono y un **`schema.sql` inicial**, sin gestor de migraciones, con las tres entidades de la página9: usuarios, incidencias y comentarios. H2.3 (crear y consultar detalle) está aceptado y publicado en su rama, sin merge implícito a master. H3.1 (modelo completo) está aceptado. H2.4 tiene verificación entregada, todavía pendiente de aceptación explícita; no se cierra con este objetivo. H3.2 añade listado paginado, PUT y DELETE y está pendiente de revisión humana, sin despliegue. Todavía no existe interfaz web. No hay autenticación, sesiones ni roles de acceso en la aplicación. La cuenta técnica de PostgreSQL sí es obligatoria según la guía.
+H1, H2.1 y H2.2 aceptados. La base incluye usuario PostgreSQL específico, SQLAlchemy síncrono y un **`schema.sql` inicial**, sin gestor de migraciones, con las tres entidades de la página9: usuarios, incidencias y comentarios. H2.3 (crear y consultar detalle) está aceptado y publicado en su rama, sin merge implícito a master. H3.1 (modelo completo) está aceptado. H2.4 tiene verificación entregada, todavía pendiente de aceptación explícita; no se cierra con este objetivo. H3.2 (listado paginado, PUT y DELETE) está aceptado y publicado en su rama, sin merge a master ni despliegue. H3.3 añade GET/POST de comentarios y el contrato API, pendiente de revisión humana. Todavía no existe interfaz web. No hay autenticación, sesiones ni roles de acceso en la aplicación. La cuenta técnica de PostgreSQL sí es obligatoria según la guía.
 
-Objetivos, decisiones, pruebas y entregas: https://project-viewer.proxlocal.duckdns.org/projects/ingSer-wrk-indv. Los cambios de H3.2 están pendientes de revisión del usuario: **no hacer commit antes de su aprobación; al aprobar los cambios y crear el commit, también hacer push de la rama y verificarlo**. Sin merge ni despliegue implícitos. Los avisos de commits se dan solo en la conversación.
+Objetivos, decisiones, pruebas y entregas: https://project-viewer.proxlocal.duckdns.org/projects/ingSer-wrk-indv. Los cambios de H3.3 están pendientes de revisión del usuario: **no hacer commit antes de su aprobación; al aprobar los cambios y crear el commit, también hacer push de la rama y verificarlo**. Sin merge ni despliegue implícitos. Los avisos de commits se dan solo en la conversación.
 
 Se mantiene `*.md` con excepción de `!README.md`. PLAN.md, DECISIONES.md y otros Markdown locales pueden seguir ignorados como apoyo histórico; no son la única fuente del estado vigente.
 
@@ -95,11 +95,11 @@ Las pruebas se conservan en `/home/dev/ingSer-tests/`, **fuera de la carpeta del
 
 Las pruebas focalizadas locales usan el único PostgreSQL, sin otro servicio ni base de pruebas. Para acceder desde el host Linux se descubre su IP privada bridge y se pasa como `DB_HOST`, sin publicar5432. La inicialización se prueba desde cero y aditivamente sobre incidencias existentes, con esquemas UUID temporales de la misma base, propiedad de `servicedesk_app`; se revierten sus transacciones y se retiran vacíos sin CASCADE. Las pruebas sobre `public` usan marcadores UUID, rollback o limpieza selectiva, nunca truncados ni borrado de datos ajenos.
 
-Se verifican los campos exactos de las tres entidades, email único, claves foráneas, nulabilidad, estados/prioridades, UTC y valores predeterminados, borrado de usuario referenciado rechazado, borrado de incidencia con sus comentarios conservando usuario, repetición del SQL sin pérdida de filas y lectura/escritura SQLAlchemy. Además se prueban CRUD/listado paginado, errores, valores predeterminados, cascada conservando usuarios y OpenAPI/Swagger con la aplicación ASGI real mediante `httpx.ASGITransport` y `AsyncClient`, sin mocks de API y con persistencia PostgreSQL real comprobada por SELECT. Es un recorrido HTTP en proceso: no acredita escucha TCP, proxy, TLS ni portabilidad de la VM. Tras verificaciones que arrancan una base inicialmente detenida se restituye su estado detenido.
+Se verifican los campos exactos de las tres entidades, email único, claves foráneas, nulabilidad, estados/prioridades, UTC y valores predeterminados, borrado de usuario referenciado rechazado, borrado de incidencia con sus comentarios conservando usuario, repetición del SQL sin pérdida de filas y lectura/escritura SQLAlchemy. Además se prueban CRUD/listado paginado, GET/POST de comentarios, aislamiento entre incidencias, referencias inexistentes sin inserción, errores, valores predeterminados, cascada conservando usuarios y OpenAPI/Swagger con la aplicación ASGI real mediante `httpx.ASGITransport` y `AsyncClient`, sin mocks de API y con persistencia PostgreSQL real comprobada por SELECT. Es un recorrido HTTP en proceso: no acredita escucha TCP, proxy, TLS ni portabilidad de la VM. Tras verificaciones que arrancan una base inicialmente detenida se restituye su estado detenido.
 
 Puertos previstos de la VM:22 para SSH por claves,443 para Nginx/HTTPS y80 solo si se usa para redirección. API/BD no publicadas. Su exposición efectiva y TLS se comprobarán al desplegar los componentes. No modificar servicios ajenos del LXC compartido ni hacer reboot para estas pruebas.
 
-## API de incidencias (H3.2, pendiente de revisión)
+## API de incidencias y comentarios (H3.2 aceptado; H3.3 pendiente de revisión)
 
 Solo se implementan estos endpoints de negocio:
 
@@ -110,6 +110,8 @@ Solo se implementan estos endpoints de negocio:
 | `GET /api/incidents/{incident_id}` | `200`, detalle de la incidencia |
 | `PUT /api/incidents/{incident_id}` | `200`, incidencia reemplazada |
 | `DELETE /api/incidents/{incident_id}` | `204`, sin cuerpo |
+| `GET /api/incidents/{incident_id}/comments` | `200`, array de comentarios de esa incidencia por id ASC |
+| `POST /api/incidents/{incident_id}/comments` | `201`, comentario persistido |
 
 Entrada POST y PUT: objeto JSON con `title` y `description` de tipo string obligatorios, sin límites de longitud ni reglas adicionales. `priority` es opcional, predeterminado `medium`, valores `low/medium/high/critical`; `status` es opcional, predeterminado `open`, valores `open/in_progress/resolved/closed`. No se admite null para estos campos. La salida contiene `id` entero, `title`, `description`, `priority`, `status`, `created_at` y `updated_at` (fechas ISO8601 UTC).
 
@@ -120,7 +122,27 @@ POST y PUT confirman la transacción y recargan la fila antes de responder; cada
 
 El listado devuelve un array JSON directamente, sin envoltorio, total ni metadatos. `offset` es entero >=0 (predeterminado0) y `limit` entero de1 a100 (predeterminado20); orden estable por `id ASC`, array vacío si no quedan filas. No incluye filtros, búsqueda ni orden configurable. Estos valores y la forma de paginar son elecciones propuestas de implementación, no requisitos adicionales de la guía. Cada petición consulta el estado actual: no se ofrece una instantánea entre páginas concurrentes.
 
-PUT sustituye los cuatro campos de entrada: `title` y `description` obligatorios; omitir `priority` o `status` los restablece a `medium` y `open`, no conserva los anteriores. Mantiene `id` y `created_at`; el ORM cambia `updated_at` cuando hay modificación efectiva. No hay PATCH. DELETE confirma una única transacción de borrado físico; PostgreSQL elimina los comentarios por la FK CASCADE y conserva los usuarios, sin borrados manuales parciales ni endpoints HTTP de comentarios.
+PUT sustituye los cuatro campos de entrada: `title` y `description` obligatorios; omitir `priority` o `status` los restablece a `medium` y `open`, no conserva los anteriores. Mantiene `id` y `created_at`; el ORM cambia `updated_at` cuando hay modificación efectiva. No hay PATCH. DELETE confirma una única transacción de borrado físico; PostgreSQL elimina los comentarios por la FK CASCADE y conserva los usuarios, sin borrados manuales parciales.
+
+### Comentarios por incidencia
+
+`incident_id` es un parámetro de ruta entero en ambos métodos. GET comprueba primero que la incidencia existe: devuelve `404` con `{"detail":"Incidencia no encontrada"}` si no existe; si existe, devuelve un array directo (vacío `[]` si no tiene comentarios), solo de esa incidencia, ordenado por `id ASC`. No hay paginación, filtros, búsqueda ni parámetros query en este endpoint. La paginación pertenece únicamente al listado de incidencias.
+
+POST requiere JSON con `user_id` entero y `comment` string, ambos obligatorios y no nulos, sin límites de longitud ni reglas adicionales (se admite texto vacío). `user_id` debe proceder de una fila **ya existente en `users`**: es un usuario del dominio, no una identidad autenticada ni una credencial. No hay seed, CRUD HTTP de usuarios, login ni autorización. El identificador de incidencia se toma exclusivamente de la ruta; campos extra del JSON se ignoran y nunca sobrescriben `incident_id`.
+
+La sesión comprueba incidencia y después usuario. POST devuelve `404` con `{"detail":"Incidencia no encontrada"}` o `{"detail":"Usuario no encontrado"}` según la referencia ausente; si faltan ambas, se informa primero de la incidencia. No inserta filas en esos casos. Al crear, confirma la transacción y recarga el comentario antes del `201`. Las FK existentes siguen siendo la garantía de integridad en PostgreSQL; no hay nuevas migraciones ni tablas.
+
+Respuesta de POST y cada elemento de GET: **exactamente** `id`, `incident_id`, `user_id` (enteros), `comment` (string) y `created_at` (ISO8601 UTC). Ejemplos ilustrativos de contrato, no datos sembrados ni una ejecución publicada:
+
+```json
+{"user_id":1,"comment":"Revisando la incidencia"}
+```
+
+```json
+{"id":1,"incident_id":1,"user_id":1,"comment":"Revisando la incidencia","created_at":"2026-12-11T12:00:00Z"}
+```
+
+Un identificador de ruta no entero, JSON mal formado, cuerpo no objeto, campos ausentes, null o tipos inválidos producen `422` con el formato estándar `HTTPValidationError` descrito arriba, sin insertar comentarios. Se usan los tipos básicos de Pydantic, sin un régimen de validación estricto adicional. No se implementan PUT/PATCH/DELETE de comentarios. Borrar la incidencia mediante el DELETE ya existente elimina sus comentarios por CASCADE y conserva el usuario.
 
 - Contrato JSON OpenAPI en `/openapi.json`, con tipos, respuestas y ejemplo de entrada; Swagger integrado en `/docs`. Su HTML se ha comprobado en proceso, no se ha probado cargar sus recursos externos en un navegador.
 
@@ -137,6 +159,12 @@ curl --fail-with-body "$API_BASE_URL/api/incidents?offset=0&limit=20"
 curl --fail-with-body -X PUT "$API_BASE_URL/api/incidents/$INCIDENT_ID" \
   -H 'Content-Type: application/json' \
   -d '{"title":"Impresora revisada","description":"Sustituir datos de la incidencia","priority":"low","status":"resolved"}'
+# USER_ID procede de un registro existente en users; no es una credencial.
+: "${USER_ID:?Usa el id entero de un usuario existente en users}"
+curl --fail-with-body -X POST "$API_BASE_URL/api/incidents/$INCIDENT_ID/comments" \
+  -H 'Content-Type: application/json' \
+  -d "{\"user_id\":$USER_ID,\"comment\":\"Revisando la incidencia\"}"
+curl --fail-with-body "$API_BASE_URL/api/incidents/$INCIDENT_ID/comments"
 curl --fail-with-body -X DELETE "$API_BASE_URL/api/incidents/$INCIDENT_ID"
 ```
 
@@ -145,7 +173,8 @@ La verificación local se ejecuta desde la raíz del código con `INGSER_ROOT` y
 ```bash
 UV_PYTHON_DOWNLOADS=never uv run --locked --offline --python /usr/bin/python3 \
   python -m pytest -q -p no:cacheprovider /home/dev/ingSer-tests/test_incident_api.py \
-  /home/dev/ingSer-tests/test_incident_crud.py
+  /home/dev/ingSer-tests/test_incident_crud.py \
+  /home/dev/ingSer-tests/test_incident_comments.py
 ```
 
-No se incluyen comentarios HTTP, autenticación, web, servicio API en Compose ni despliegue VM; corresponden a objetivos posteriores. No se añaden dependencias, servicios ni puertos por estas pruebas.
+No se incluyen autenticación, CRUD de usuarios, edición/borrado HTTP de comentarios, web, servicio API en Compose ni despliegue VM. No se añaden dependencias, servicios ni puertos por estas pruebas.

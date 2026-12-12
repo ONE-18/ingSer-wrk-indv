@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import make_engine
-from app.models import Incident
+from app.models import Comment, Incident, User
 
 
 class IncidentCreate(BaseModel):
@@ -34,6 +34,32 @@ class IncidentRead(IncidentCreate):
 
 class IncidentNotFound(BaseModel):
     detail: str = "Incidencia no encontrada"
+
+
+class CommentCreate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{
+        "user_id": 1, "comment": "Revisando la incidencia",
+    }]})
+
+    user_id: int
+    comment: str
+
+
+class CommentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True, json_schema_extra={"examples": [{
+        "id": 1, "incident_id": 1, "user_id": 1,
+        "comment": "Revisando la incidencia", "created_at": "2026-12-11T12:00:00Z",
+    }]})
+
+    id: int
+    incident_id: int
+    user_id: int
+    comment: str
+    created_at: datetime
+
+
+class CommentNotFound(BaseModel):
+    detail: str
 
 
 app = FastAPI(title="ServiceDesk", version="0.1.0")
@@ -110,3 +136,42 @@ def delete_incident(incident_id: int):
         session.delete(incident)
         session.commit()
     return Response(status_code=204)
+
+
+@app.get(
+    "/api/incidents/{incident_id}/comments", response_model=list[CommentRead],
+    summary="Listar comentarios de una incidencia por id ascendente",
+    responses={404: {"model": IncidentNotFound, "description": "Incidencia no encontrada"}},
+)
+def list_comments(incident_id: int):
+    with Session(get_engine()) as session:
+        if session.get(Incident, incident_id) is None:
+            raise HTTPException(status_code=404, detail="Incidencia no encontrada")
+        comments = session.scalars(
+            select(Comment).where(Comment.incident_id == incident_id).order_by(Comment.id)
+        )
+        return [CommentRead.model_validate(comment) for comment in comments]
+
+
+@app.post(
+    "/api/incidents/{incident_id}/comments", response_model=CommentRead, status_code=201,
+    summary="Crear un comentario en una incidencia",
+    responses={404: {
+        "model": CommentNotFound, "description": "Incidencia o usuario no encontrado",
+        "content": {"application/json": {"examples": {
+            "incident": {"value": {"detail": "Incidencia no encontrada"}},
+            "user": {"value": {"detail": "Usuario no encontrado"}},
+        }}},
+    }},
+)
+def create_comment(incident_id: int, payload: CommentCreate):
+    with Session(get_engine()) as session:
+        if session.get(Incident, incident_id) is None:
+            raise HTTPException(status_code=404, detail="Incidencia no encontrada")
+        if session.get(User, payload.user_id) is None:
+            raise HTTPException(status_code=404, detail="Usuario no encontrado")
+        comment = Comment(incident_id=incident_id, **payload.model_dump())
+        session.add(comment)
+        session.commit()
+        session.refresh(comment)
+        return CommentRead.model_validate(comment)

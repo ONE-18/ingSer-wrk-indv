@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ServiceDesk · Incidencias</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div><p class="brand">ServiceDesk</p><p class="subtitle">Gestión de incidencias</p></div>
+    <div id="user-toolbar" class="user-tools" hidden>
+      <span id="active-user" class="hint"></span>
+      <button id="change-user" type="button">Cambiar usuario</button>
+      <button id="new-incident" type="button" class="primary">Nueva incidencia</button>
+    </div>
+  </header>
+  <main>
+    <section id="login-screen" class="card login-panel" aria-labelledby="login-heading">
+      <h1 id="login-heading">Elige tu usuario</h1>
+      <p>Selecciona con qué usuario quieres comentar.</p>
+      <form id="login-form">
+        <label for="login-user">Usuario existente</label>
+        <select id="login-user" required><option value="">Selecciona un usuario</option></select>
+        <div class="actions"><button id="login-submit" class="primary" type="submit">Entrar</button></div>
+      </form>
+      <p id="login-feedback" role="alert" aria-live="polite"></p>
+      <button id="retry-users" type="button" hidden>Reintentar</button>
+      <p class="hint">Sin contraseña. Esta selección no verifica la identidad ni limita permisos; cualquiera puede elegir un usuario existente.</p>
+    </section>
+    <section id="app-screen" hidden aria-label="Gestión de incidencias">
+    <h1>Incidencias</h1>
+    <p id="feedback" role="alert" aria-live="assertive" aria-atomic="true"></p>
+    <div class="workspace">
+      <section class="card list-panel" aria-labelledby="list-heading">
+        <div class="section-heading"><h2 id="list-heading">Listado</h2><span class="hint">Por ID ascendente</span></div>
+        <p id="list-feedback" role="status" aria-live="polite"></p>
+        <button id="reload-incidents" type="button" hidden>Reintentar listado</button>
+        <ul id="incident-list" class="incident-list" aria-label="Incidencias"></ul>
+        <nav class="pagination" aria-label="Páginas de incidencias">
+          <button id="previous-page" type="button">Anterior</button>
+          <span id="page-label">Página 1</span>
+          <button id="next-page" type="button">Siguiente</button>
+        </nav>
+        <p class="hint">20 incidencias por página. Si una página está completa, la siguiente puede estar vacía.</p>
+      </section>
+      <section class="card editor-panel" aria-labelledby="editor-heading">
+        <h2 id="editor-heading">Nueva incidencia</h2>
+        <p id="incident-meta" class="hint"></p>
+        <form id="incident-form">
+          <fieldset id="incident-fields">
+            <legend class="sr-only">Datos de la incidencia</legend>
+            <label for="incident-title">Título</label>
+            <input id="incident-title" name="title" type="text">
+            <label for="incident-description">Descripción</label>
+            <textarea id="incident-description" name="description" rows="5"></textarea>
+            <div class="field-row">
+              <div><label for="incident-priority">Prioridad</label>
+                <select id="incident-priority" name="priority">
+                  <option value="low">Baja</option><option value="medium" selected>Media</option>
+                  <option value="high">Alta</option><option value="critical">Crítica</option>
+                </select></div>
+              <div><label for="incident-status">Estado</label>
+                <select id="incident-status" name="status">
+                  <option value="open">Abierta</option><option value="in_progress">En curso</option>
+                  <option value="resolved">Resuelta</option><option value="closed">Cerrada</option>
+                </select></div>
+            </div>
+            <div class="actions">
+              <button id="save-incident" type="submit" class="primary">Crear incidencia</button>
+              <button id="delete-incident" type="button" class="danger" hidden>Eliminar incidencia</button>
+            </div>
+          </fieldset>
+        </form>
+        <section id="comments-section" class="comments" aria-labelledby="comments-heading" hidden>
+          <h3 id="comments-heading">Comentarios</h3>
+          <p id="comments-feedback" role="status" aria-live="polite"></p>
+          <button id="reload-comments" type="button" hidden>Reintentar comentarios</button>
+          <ul id="comment-list" class="comment-list" aria-label="Comentarios de la incidencia"></ul>
+          <form id="comment-form">
+            <fieldset id="comment-fields">
+              <legend class="sr-only">Añadir comentario</legend>
+              <p id="comment-author" class="hint"></p>
+              <label for="comment-text">Comentario</label>
+              <textarea id="comment-text" name="comment" rows="3"></textarea>
+              <button id="add-comment" type="submit">Añadir comentario</button>
+            </fieldset>
+          </form>
+        </section>
+      </section>
+    </div>
+    </section>
+    <noscript><p>Activa JavaScript para consultar y gestionar las incidencias mediante la API.</p></noscript>
+  </main>
+</body>
+</html>

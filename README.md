@@ -4,15 +4,15 @@ Proyecto de clase: desarrollo en `/home/dev/ingSer` (lxc-dev) y despliegue futur
 
 ## Estado y seguimiento
 
-H1, H2.1 y H2.2 aceptados. La base incluye usuario PostgreSQL específico, SQLAlchemy síncrono y un **`schema.sql` inicial**, sin gestor de migraciones, con las tres entidades de la página9: usuarios, incidencias y comentarios. H2.3 (crear y consultar detalle) está aceptado y publicado en su rama, sin merge implícito a master. H3.1 (modelo completo) está aceptado. H2.4 tiene verificación entregada, todavía pendiente de aceptación explícita; no se cierra con este objetivo. H3.2 (listado paginado, PUT y DELETE) está aceptado y publicado en su rama, sin merge a master ni despliegue. H3.3 (GET/POST de comentarios y contrato API) está aceptado y publicado en su rama, sin merge implícito. H3.4 añade /health y está pendiente de revisión humana. Todavía no existe interfaz web. No hay autenticación, sesiones ni roles de acceso en la aplicación. La cuenta técnica de PostgreSQL sí es obligatoria según la guía.
+H1, H2.1–H2.3, H3.1–H3.4 y **H4.1 (objetivo #17)** están aceptados por el usuario. La base incluye usuario PostgreSQL específico, SQLAlchemy síncrono y `schema.sql` inicial con las tres entidades de la guía, sin gestor de migraciones. La API ofrece CRUD, comentarios, lectura de usuarios y salud; la web permite seleccionar un usuario sin contraseña y comentar con su autor automáticamente. Docker Compose gestiona web/API/BD. H2.4 conserva su entrega de verificación pendiente de aceptación explícita; no se cierra con H4.1. La selección de usuario no es autenticación real ni control de permisos. TLS y despliegue en VM siguen pendientes.
 
-Objetivos, decisiones, pruebas y entregas: https://project-viewer.proxlocal.duckdns.org/projects/ingSer-wrk-indv. Los cambios de H3.4 están pendientes de revisión del usuario: **no hacer commit antes de su aprobación; al aprobar los cambios y crear el commit, también hacer push de la rama y verificarlo**. Sin merge ni despliegue implícitos. Los avisos de commits se dan solo en la conversación.
+Objetivos, decisiones, pruebas y entregas: https://project-viewer.proxlocal.duckdns.org/projects/ingSer-wrk-indv. La aprobación humana precede a cualquier commit; después se hace push verificado de la rama y se integra el trabajo aprobado en `master`, por instrucción expresa del usuario. Los SHAs y estados de publicación se registran en Project Viewer. No se incluyen cambios no aprobados ni se autorizan otros objetivos o despliegues por esa convención. Los avisos de commits se dan solo en la conversación.
 
 Se mantiene `*.md` con excepción de `!README.md`. PLAN.md, DECISIONES.md y otros Markdown locales pueden seguir ignorados como apoyo histórico; no son la única fuente del estado vigente.
 
 ## Preparación de la base
 
-Compose contiene un único `db`, PostgreSQL18 fijado por digest, con healthcheck y persistencia en `data/dev/postgres` (`DB_DATA_DIR` permite cambiar el destino). No publica puertos, no usa perfiles ni otra instancia para tests. Antes de arrancar una copia nueva:
+Compose gestiona `web` (Nginx), `api` (FastAPI) y una única instancia `db` (PostgreSQL18 fijado por digest), con healthchecks y política `unless-stopped`. La BD conserva persistencia en `data/dev/postgres` (`DB_DATA_DIR` permite cambiar el destino); ni BD ni API publican puertos del host. Solo `web` publica `${WEB_BIND:-192.168.1.128}:${WEB_PORT:-8091}`. No hay perfiles, segunda BD o instancia de tests. Antes de arrancar una copia nueva:
 
 - Instalar Docker/Compose y Python3.12 con uv para las herramientas actuales.
 - Preparar el directorio de datos elegido y el secreto administrador local: `secrets`0700 y `secrets/db-dev-password`0600. No llegan mediante Git ni deben imprimirse o versionarse. No reutilizar ni borrar datos de otra instalación.
@@ -49,7 +49,7 @@ El script genera una vez un secreto dedicado privado en `secrets/app-db-password
 - `name`: TEXT NOT NULL.
 - `email`: TEXT NOT NULL UNIQUE. La unicidad no añade normalización ni reglas de formato.
 
-Son datos del dominio, no cuentas de acceso: no hay login, autorización ni roles de aplicación. No se cargan usuarios de demostración permanentes.
+Son datos del dominio, no cuentas de acceso: no hay login, autorización ni roles de aplicación. La inicialización con `schema.sql` incluye **Ana (demo)** y **Alex (demo)**, solicitados para probar el selector sin contraseña. Usan emails de ejemplo `ana.demo@example.invalid` y `alex.demo@example.invalid`; `ON CONFLICT (email) DO NOTHING` permite repetir la inicialización sin duplicarlos ni renombrar usuarios existentes. No tienen contraseña ni permisos especiales.
 
 ### Incidencias (`incidents`, siete campos)
 
@@ -87,9 +87,9 @@ La simplificación no elimina ni reconstruye las tablas existentes. Esta copia c
 | `DB_USER` | servicedesk_app, único usuario técnico admitido |
 | `DB_PASSWORD_FILE` | `<raíz>/secrets/app-db-password` |
 
-No introducir credenciales en URLs, `.env`, argumentos o logs. Datos, secretos, entornos e informes se mantienen fuera de Git y del contexto de imagen. La API se implementa en `app/main.py`; importar el módulo no lee secretos ni abre conexiones. El motor se crea de forma diferida al atender la primera petición de datos. No hay servidor TCP ni despliegue de API en este objetivo.
+No introducir credenciales en URLs, `.env`, argumentos o logs. Datos, secretos, entornos e informes se mantienen fuera de Git y del contexto de imagen. La API se implementa en `app/main.py`; importar el módulo no lee secretos ni abre conexiones. El motor se crea de forma diferida al atender la primera petición de datos. La API se ejecuta en su contenedor Compose; no necesita un proceso SSH del agente. La web y el proxy usan el mismo Compose.
 
-## Salud de API y PostgreSQL (H3.4, pendiente de revisión)
+## Salud de API y PostgreSQL (H3.4, aceptado y publicado)
 
 `GET /health` comprueba la disponibilidad de PostgreSQL mediante `SELECT 1` con el mismo usuario técnico y configuración privada de la aplicación. Devuelve:
 
@@ -151,7 +151,7 @@ PUT sustituye los cuatro campos de entrada: `title` y `description` obligatorios
 
 `incident_id` es un parámetro de ruta entero en ambos métodos. GET comprueba primero que la incidencia existe: devuelve `404` con `{"detail":"Incidencia no encontrada"}` si no existe; si existe, devuelve un array directo (vacío `[]` si no tiene comentarios), solo de esa incidencia, ordenado por `id ASC`. No hay paginación, filtros, búsqueda ni parámetros query en este endpoint. La paginación pertenece únicamente al listado de incidencias.
 
-POST requiere JSON con `user_id` entero y `comment` string, ambos obligatorios y no nulos, sin límites de longitud ni reglas adicionales (se admite texto vacío). `user_id` debe proceder de una fila **ya existente en `users`**: es un usuario del dominio, no una identidad autenticada ni una credencial. No hay seed, CRUD HTTP de usuarios, login ni autorización. El identificador de incidencia se toma exclusivamente de la ruta; campos extra del JSON se ignoran y nunca sobrescriben `incident_id`.
+POST requiere JSON con `user_id` entero y `comment` string, ambos obligatorios y no nulos, sin límites de longitud ni reglas adicionales (se admite texto vacío). `user_id` debe proceder de una fila **ya existente en `users`**: es un usuario del dominio, no una identidad autenticada ni una credencial. La inicialización incluye los dos usuarios de ejemplo documentados; no hay creación/edición/borrado HTTP de usuarios ni autenticación o autorización; la UI permite seleccionar un autor existente mediante GET /api/users. El identificador de incidencia se toma exclusivamente de la ruta; campos extra del JSON se ignoran y nunca sobrescriben `incident_id`.
 
 La sesión comprueba incidencia y después usuario. POST devuelve `404` con `{"detail":"Incidencia no encontrada"}` o `{"detail":"Usuario no encontrado"}` según la referencia ausente; si faltan ambas, se informa primero de la incidencia. No inserta filas en esos casos. Al crear, confirma la transacción y recarga el comentario antes del `201`. Las FK existentes siguen siendo la garantía de integridad en PostgreSQL; no hay nuevas migraciones ni tablas.
 
@@ -169,8 +169,7 @@ Un identificador de ruta no entero, JSON mal formado, cuerpo no objeto, campos a
 
 - Contrato JSON OpenAPI en `/openapi.json`, con tipos, respuestas y ejemplo de entrada; Swagger integrado en `/docs`. Su HTML se ha comprobado en proceso, no se ha probado cargar sus recursos externos en un navegador.
 
-Ejemplos para cuando exista un servidor accesible: `API_BASE_URL` debe apuntar a la base real elegida por el operador (sin barra final). **Aquí no se ha desplegado ni asignado URL/puerto a la API.** `INCIDENT_ID` se obtiene del POST anterior.
-
+Ejemplos para el servidor Compose de desarrollo: configurar `API_BASE_URL=http://192.168.1.128:8091` (o la URL real del operador, sin barra final). `INCIDENT_ID` se obtiene del POST anterior. Estos ejemplos usan el mismo origen web/API.
 ```bash
 : "${API_BASE_URL:?Configura la URL base real de la API}"
 curl --fail-with-body -X POST "$API_BASE_URL/api/incidents" \
@@ -200,4 +199,41 @@ UV_PYTHON_DOWNLOADS=never uv run --locked --offline --python /usr/bin/python3 \
   /home/dev/ingSer-tests/test_incident_comments.py
 ```
 
-No se incluyen autenticación, CRUD de usuarios, edición/borrado HTTP de comentarios, web, servicio API en Compose ni despliegue VM. No se añaden dependencias, servicios ni puertos por estas pruebas.
+No se incluyen autenticación real, creación/edición/borrado de usuarios, edición/borrado HTTP de comentarios, despliegue definitivo TLS/VM. No se añaden dependencias, servicios ni puertos por estas pruebas.
+
+## Interfaz web (H4.1, aceptado)
+
+`web/index.html`, `web/styles.css` y `web/app.js` implementan una interfaz española en HTML, CSS y JavaScript vanilla, sin framework, build, npm, CDN, fuentes ni imágenes remotas. Permite listado paginado de 20 incidencias por ID ascendente, alta, detalle, edición de los cuatro campos (incluido estado), consulta/alta de comentarios y borrado con confirmación explícita. Las etiquetas son españolas y los valores enviados son los literales del contrato API. Título, descripción y comentario admiten texto vacío, sin máximos artificiales. Las fechas UTC de la API se muestran en español y en la zona horaria local del navegador, indicada en el detalle.
+
+Arquitectura de la guía: **Navegador → Interfaz web → API REST → PostgreSQL**. El navegador consume exclusivamente rutas HTTP relativas `/api/...` del mismo origen; nunca accede a SQL, secretos o conexiones PostgreSQL. El servicio `web` de Compose sirve `web/` mediante Nginx y encamina `/api/` y `/health` al contenedor `api`, sin exponer el puerto de API. Solo el puerto HTTP de web se publica en la IP LAN indicada. No se monta el frontend en FastAPI ni se añade CORS. TLS, certificado y despliegue en VM siguen pendientes de H4.2; no se afirma cumplimiento completo de ese objetivo. Abrir `index.html` con `file://` no es un método funcional de integración.
+
+Al entrar se elige un **usuario ya existente** por su nombre. GET `/api/users` devuelve un array de `id` y `name`, ordenado por nombre e ID; no expone email ni crea usuarios. Los comentarios utilizan automáticamente ese usuario, sin introducir IDs. La cabecera indica el usuario elegido y permite **Cambiar usuario**. Se recuerda únicamente su ID en `sessionStorage` de la pestaña; al recargar se valida contra la lista actual, y si ya no existe se vuelve a la selección. Si el almacenamiento está bloqueado, la selección funciona en memoria hasta recargar. No se elige automáticamente al primer usuario. Si no existen usuarios o la API falla, se muestra la situación con opción de reintentar.
+
+Esta entrada sin contraseña es una comodidad de interfaz, **no verifica identidad ni protege el acceso**: cualquiera puede elegir cualquier usuario existente y la API permanece accesible. No hay contraseñas, tokens, cookies de login, sesiones de servidor, autorización, roles ni creación de usuarios desde la web. Cambiar de usuario limpia el editor y los borradores locales, no los datos guardados. Todos los datos se muestran mediante DOM seguro (`textContent`/`value`), sin interpretar HTML. Se muestran cargas, vacíos y errores HTTP/red/422; las operaciones bloquean temporalmente los controles para evitar dobles envíos y cambios de selección durante peticiones. No se reintentan escrituras automáticamente: ante una respuesta perdida conviene consultar los datos antes de repetir. La API no ofrece idempotencia ni instantáneas de paginación; una página completa habilita la siguiente sin afirmar que existan más filas.
+
+### Verificación y límites de la entrega
+
+Se implementa primero y se realizan comprobaciones estáticas breves, **sin TDD, nuevas suites, cobertura ni CI** (decisión #110). No se ejecuta la batería de API/BD por rutina. Se completó una comprobación breve en navegador real: crear, seleccionar y recargar detalle, editar estado/prioridad, añadir y consultar un comentario, mostrar el 404 de usuario inexistente conservando borrador, cancelar y confirmar borrado. Un SELECT independiente confirmó la edición y el comentario; después del DELETE confirmó la cascada y la conservación del usuario antes de limpiar exclusivamente el usuario sintético. Se inspeccionaron vistas de escritorio y móvil sin desbordamiento horizontal y sin errores JavaScript observados; el texto con etiquetas se mostró como texto, no HTML. No se ensayó la navegación por varias páginas completas ni todos los posibles fallos de red. El adaptador efímero bajo `.git/` montó estáticos solo en runtime, con Uvicorn en loopback y túnel SSH local: ambos quedaron detenidos y PostgreSQL volvió a su estado inicial detenido, con conteos intactos. Es verificación de desarrollo, no servidor permanente ni despliegue H4.2, y no sustituye la aceptación completa #57. El adaptador no se incluye en las fuentes.
+
+H2.4 sigue pendiente de aceptación. Las pruebas de aceptación Parte 1 del objetivo #57 y los ensayos reales de fallos (#30), reinicio (#57) y arranque (#31) siguen pendientes; la comprobación estática no los cierra. No se crean suites ni archivos de pruebas; se adapta únicamente el caso OpenAPI externo existente al endpoint de lectura de usuarios. H4.1 está aceptado; futuros cambios requieren su propia aprobación antes de commit, push e integración en master. No iniciar otros objetivos por esta aceptación.
+
+La revisión humana está disponible en `http://192.168.1.128:8091/`, servida por Docker Compose. Ya no hay un servidor SSH del agente que deba mantenerse activo. Esta URL HTTP de LAN no sustituye al despliegue final con TLS y VM. La aprobación de H4.1 incluye web, selector, GET /api/users, Compose y usuarios de ejemplo. Su consolidación y SHA final quedan registrados en Project Viewer.
+
+## Ejecutar y actualizar con Docker Compose
+
+Después de la preparación inicial de BD, esquema y secretos descrita arriba:
+
+```bash
+cd /home/dev/ingSer
+# Reconstruye la API si cambió el código y deja los servicios en segundo plano.
+docker compose up -d --build
+docker compose ps
+```
+
+`web.depends_on.api` mantiene `condition: service_healthy` y añade `restart: true`: cuando una actualización explícita de Compose recrea la API con `docker compose up -d --build`, Compose reinicia también `web` para que Nginx vuelva a resolver `api:8000` y no conserve la IP anterior. No hace falta un comando adicional de reinicio: usar `docker compose up -d --build` para el proyecto completo, sin limitar la actualización solo al servicio `api`. Esta dependencia cubre las actualizaciones y reinicios explícitos gestionados por Compose; no propaga a `web` los reinicios automáticos de la API tras una caída en runtime.
+
+La aplicación sigue funcionando al terminar el comando o cerrar el agente. `web` sirve los archivos estáticos montados en solo lectura y hace proxy a `api:8000`; la API conecta a `db:5432` con `servicedesk_app`. No se expone el puerto de PostgreSQL ni el de Uvicorn. El Dockerfile utiliza Python3.12 y uv fijados por digest, `uv.lock`, sin dependencias dev; la API ejecuta como UID/GID1000 para leer el archivo secreto privado existente, montado solo en ese servicio. Nginx usa su usuario no privilegiado. No se añaden migraciones ni inicialización automática de tablas.
+
+La IP y puerto de web se adaptan con `WEB_BIND` y `WEB_PORT` (véase `.env.example`); cambiarlo puede ampliar exposición y debe ser una elección explícita del operador. En otra VM debe indicarse su IP de acceso. La configuración actual es HTTP de desarrollo LAN, no una publicación HTTPS ni una prueba de arranque de la VM.
+
+La sustitución del antiguo adaptador por Compose mantuvo exactamente el mismo contenedor, imagen y mounts de la BD y comprobó los hashes de sus filas. El selector sin contraseña se comprobó en navegador: entrada por nombre, comentario con autor automático, restauración al recargar la pestaña y Cambiar usuario. Solo se limpiaron registros sintéticos propios, conservando los datos creados durante la revisión del usuario. La comprobación OpenAPI existente se adaptó al GET /api/users y pasó; no se añadió una suite.

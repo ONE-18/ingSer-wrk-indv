@@ -3,3 +3,5 @@
 !app/**
 !pyproject.toml
 !uv.lock
+app/**/__pycache__/
+app/**/*.pyc

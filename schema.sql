@@ -27,3 +27,10 @@ CREATE TABLE IF NOT EXISTS comments (
     comment TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Usuarios de ejemplo solicitados para probar la selección sin contraseña.
+-- No son cuentas autenticadas. Repetir no duplica ni modifica usuarios existentes.
+INSERT INTO users (name, email) VALUES
+    ('Ana (demo)', 'ana.demo@example.invalid'),
+    ('Alex (demo)', 'alex.demo@example.invalid')
+ON CONFLICT (email) DO NOTHING;

@@ -63,6 +63,13 @@ class CommentNotFound(BaseModel):
     detail: str
 
 
+class UserRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+
+
 class HealthRead(BaseModel):
     status: Literal["ok", "error"]
     database: Literal["ok", "unavailable"]
@@ -199,3 +206,13 @@ def health(response: Response):
         response.status_code = 503
         return HealthRead(status="error", database="unavailable")
     return HealthRead(status="ok", database="ok")
+
+
+@app.get(
+    "/api/users", response_model=list[UserRead],
+    summary="Listar usuarios existentes para seleccionar el autor de comentarios",
+)
+def list_users():
+    with Session(get_engine()) as session:
+        users = session.scalars(select(User).order_by(User.name, User.id))
+        return [UserRead.model_validate(user) for user in users]

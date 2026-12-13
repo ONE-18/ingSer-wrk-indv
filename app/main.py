@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.db import database_url, make_engine
 from app.models import Comment, Incident, User
+from app.monitoring import install_monitoring
 
 
 class IncidentCreate(BaseModel):
@@ -190,12 +191,7 @@ def create_comment(incident_id: int, payload: CommentCreate):
         return CommentRead.model_validate(comment)
 
 
-@app.get(
-    "/health", response_model=HealthRead,
-    summary="Comprobar API y disponibilidad de PostgreSQL",
-    responses={503: {"model": HealthRead, "description": "Base de datos no disponible o configuración inválida"}},
-)
-def health(response: Response):
+def database_available() -> bool:
     try:
         with psycopg.connect(
             **database_url().translate_connect_args(username="user", database="dbname"),
@@ -203,6 +199,17 @@ def health(response: Response):
         ) as connection:
             connection.execute("SELECT 1").fetchone()
     except (psycopg.Error, ValueError):
+        return False
+    return True
+
+
+@app.get(
+    "/health", response_model=HealthRead,
+    summary="Comprobar API y disponibilidad de PostgreSQL",
+    responses={503: {"model": HealthRead, "description": "Base de datos no disponible o configuración inválida"}},
+)
+def health(response: Response):
+    if not database_available():
         response.status_code = 503
         return HealthRead(status="error", database="unavailable")
     return HealthRead(status="ok", database="ok")
@@ -216,3 +223,6 @@ def list_users():
     with Session(get_engine()) as session:
         users = session.scalars(select(User).order_by(User.name, User.id))
         return [UserRead.model_validate(user) for user in users]
+
+
+install_monitoring(app, database_available)

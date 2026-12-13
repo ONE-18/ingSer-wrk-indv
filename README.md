@@ -539,3 +539,89 @@ Sources:
 [4] https://github.com/prometheus/docs/blob/a3b8f4859b5b03b570a4fe494c7a039930c35e6c/docs/practices/instrumentation.md — instrumentation
 [5] https://github.com/prometheus/docs/blob/a3b8f4859b5b03b570a4fe494c7a039930c35e6c/docs/concepts/metric_types.md — types
 [6] https://github.com/prometheus/docs/blob/a3b8f4859b5b03b570a4fe494c7a039930c35e6c/docs/practices/histograms.md — histograms
+
+
+## Instrumentación y recopilación (H5.2, aceptado)
+
+### Componentes y acceso
+
+Compose añade únicamente Prometheus v3.17.0, fijado por digest. La instrumentación de la API también exporta las métricas de sistema, sin servicios Node Exporter ni Blackbox. Grafana y Alertmanager se incorporan en sus objetivos correspondientes. No añade otra BD, usuarios técnicos, autenticación ni puertos públicos: la API y Prometheus siguen internos; solo `web` publica 80/443. `/metrics` no figura en OpenAPI ni se reenvía desde Nginx: su acceso HTTPS público devuelve 404. La ausencia de publicación no sustituye autenticación frente a procesos con acceso a la red privada de Docker.
+
+- **API (`api:8000/metrics`)**: `prometheus-client==0.26.0`, registry propio, contador `servicedesk_http_requests_total{method,route,status}` e histograma `servicedesk_http_request_duration_seconds`. Las rutas son plantillas, nunca IDs, query strings, cuerpos o usuarios; los métodos no previstos se agrupan como `OTHER` y las rutas desconocidas como `unmatched`. Se excluyen `/health` y `/metrics`; para tráfico de negocio se seleccionan las rutas `/api/...`, sin confundir documentación u otros 404 con operaciones de negocio. El histograma observa hasta el último body enviado; una respuesta incompleta/error previo cuenta una vez como fallo500, y un error posterior a una respuesta completada no la duplica.
+- **Disponibilidad**: `servicedesk_api_up=1` significa que la API responde a ese scrape; `servicedesk_database_up` ejecuta un `SELECT 1` real con el mismo helper/límites que `/health` y el rol existente `servicedesk_app`. `up` de Prometheus indica scrape, no salud BD. Si la API/sonda no responde, la BD está **desconocida**, no demostrada caída.
+
+### Recursos y fuentes aptas
+
+La API recibe archivos concretos de metadatos de solo lectura bajo `/run/system`, incluida la red de `/proc/1/net/dev` y la carga de `/proc/loadavg`; no necesita leer datos de PostgreSQL para medir recursos. `servicedesk_system_source_info{source,view}` identifica el origen y `servicedesk_system_source_available{source}` indica si es legible y apto. Cuando una fuente falta o no es apta se omite su muestra, no se inventa consumo cero:
+
+| Familia | Semántica y límite |
+| --- | --- |
+| `servicedesk_system_load1/5/15` | Carga de la vista proc/kernel disponible, no exclusiva de la API ni prueba de recursos físicos. |
+| `servicedesk_system_network_receive_bytes_total` / `servicedesk_system_network_transmit_bytes_total` | Contadores de `eth0` de la fuente proc del entorno; no se consulta el namespace de red de Docker. En la VM final corroborar el nombre de interfaz. |
+| `servicedesk_system_cpu_usage_seconds_total` | CPU acumulada del cgroup raíz visible, agregada y no exclusiva del ServiceDesk. Su tasa da cores consumidos. |
+| `servicedesk_system_cpu_cpuset_cores` | Tamaño del cpuset visible, no reserva de CPU ni límite efectivo de todos los ancestros. |
+| `servicedesk_system_cpu_quota_cores` | Solo cuota finita del nivel visible. `max` se marca no apto para esta muestra numérica; no se interpreta como recursos ilimitados. |
+| `servicedesk_system_memory_current_bytes` | Memoria cargada al cgroup raíz visible; no `MemTotal - MemAvailable`, ni RSS exclusiva de la API. |
+| `servicedesk_system_memory_total_bytes` | Capacidad de la vista proc, no RAM física verificada. En LXCFS se omite si la API tiene un límite propio finito que altere la vista. |
+| `servicedesk_system_memory_available_bytes` | Se omite para LXCFS por la discrepancia observada en H5.1; no se presenta como disponible agregado del LXC. |
+| `servicedesk_system_filesystem_size_bytes` / `servicedesk_system_filesystem_avail_bytes` | `statvfs` del filesystem de referencia vacío: capacidad/disponible, no tamaño de BD o de todos los montajes. |
+
+El consumo/capacidad de estas vistas no garantiza un porcentaje efectivo contra límites ancestrales ocultos. En la VM final hay que corroborar cgroups, procedencia de proc, interfaz y filesystem; estas comprobaciones LXC no la sustituyen.
+
+### Preparación y operación con Compose
+
+Antes del `up` de la receta de instalación, crear también el directorio de Prometheus. Por defecto:
+
+```sh
+install -d -m 0700 data/dev/prometheus
+docker compose config --quiet
+docker compose up -d --build --wait --wait-timeout 120
+```
+
+Se mantienen los requisitos previos de secretos, certificado y bootstrap SQL de la receta completa. `PROMETHEUS_DATA_DIR` de `.env` puede apuntar a otro directorio existente, propiedad UID/GID1000 para el servicio Prometheus. No usarlo para datos PostgreSQL. `SYSTEM_FS_PATH` permite elegir una referencia vacía, sin información sensible, en el filesystem a observar; el valor por defecto `monitoring/filesystem` está incluido en Git. No borrar datos ni volúmenes para actualizar.
+
+Prometheus usa UID1000, raíz solo lectura, capacidades retiradas y `no-new-privileges`, con256MiB de memoria. Su configuración conserva24h de métricas, objetivo128MiB de bloques y segmentos WAL16MiB; la retención **no es una cuota dura del directorio**, pues WAL, head y trabajo temporal también ocupan espacio. Revisar espacio compartido antes de desplegar; no limpiar otros proyectos automáticamente. Logs de Prometheus limitados a5MiB×2.
+
+Comprobar targets sin publicar la consola ni levantar servidores auxiliares:
+
+```sh
+docker compose ps
+docker compose exec -T api python -c 'import json,urllib.request; d=json.load(urllib.request.urlopen("http://prometheus:9090/api/v1/targets",timeout=5)); print([(t["labels"]["job"],t["health"]) for t in d["data"]["activeTargets"]])'
+```
+
+Hay un único job, `servicedesk-api`, que recopila aplicación, disponibilidad BD y sistema. `up` confirma que Prometheus pudo recopilar `/metrics`; `servicedesk_database_up` confirma la consulta SQL. Si la API no responde, la BD está desconocida, no demostrada caída. La comprobación HTTPS Nginx→API→BD permanece en el healthcheck de `web`, sin añadir una sonda externa permanente. Esta configuración no acredita DNS/firewall ni acceso externo de la VM final. Un contador sin peticiones no demuestra disponibilidad; no hay p95 significativo sin observaciones. Dashboards, consultas/umbrales de alertas y ensayos de caída/carga se reservan a los objetivos siguientes. Los procedimientos y resultados se registran en Project Viewer.
+
+
+## Dashboard operativo (H5.3, aceptado)
+
+### Interfaz para revisión
+
+Abrir **https://servicedesk.test/grafana/** con la resolución/confianza TLS ya configuradas para ServiceDesk. Nginx publica Grafana bajo esa ruta, sin exponer el puerto3000. La portada es el dashboard **ServiceDesk**, con datasource Prometheus y dashboard provisionados desde los archivos versionados de `monitoring/grafana/`.
+
+La previsualización permite lectura sin iniciar sesión, con el rol Grafana **Viewer**; no permite editar dashboards ni administrar. No es autenticación ni una garantía de privacidad frente a quien tenga acceso a esta web. Registro y formulario de acceso están desactivados; la cuenta administrativa se inicializa con un secreto aleatorio privado, nunca con el valor por defecto. No hay que introducir credenciales para revisar los paneles.
+
+La pantalla presenta estado API/BD, recursos de sus vistas documentadas, RPS,4xx/5xx, duración y disponibilidad. Las consultas filtran el tráfico `/api/...`. Sin observaciones no se inventa una latencia ni un porcentaje de errores. Si la API deja de responder, se muestra indisponibilidad del scrape y la BD queda desconocida, no confirmada caída. La carga del kernel y CPU/RAM del cgroup compartido no son consumo exclusivo de ServiceDesk; los paneles identifican su fuente. Los umbrales visuales iniciales son propuestas justificadas, no reglas Alertmanager activadas ni ensayos de fallo ya realizados.
+
+### Compose y montajes mínimos
+
+Se utiliza sintaxis corta para los binds de configuración y metadatos de solo lectura. No se monta `/` ni `/proc` completo, Docker.sock, secretos ajenos ni se añaden exporters. Cada montaje conservado tiene un uso:
+
+- **Datos de PostgreSQL, Prometheus y Grafana:** persisten al recrear contenedores. Eliminar estos montajes no simplifica de forma equivalente: puede ocultar datos existentes o perder cambios/histórico al reemplazar el contenedor. No se han trasladado ni borrado los datos previos.
+- **Web/Nginx y configuración de Prometheus/Grafana:** cargan los archivos versionados en las imágenes oficiales; así no se necesitan imágenes propias extra para empaquetar cada configuración. La configuración de Grafana se agrupa en un solo directorio RO.
+- **Metadatos de sistema en la API:** cgroup, meminfo, mountinfo, loadavg y netdev permiten observar las fuentes del entorno en lugar de las vistas Docker equivocadas; son lecturas RO. La referencia de filesystem está vacía y no expone archivos de negocio.
+- **Secretos TLS/BD/Grafana:** permanecen como secretos Compose, no valores publicados en Git.
+
+Antes de la primera instalación, añadir a los preparativos de la receta completa:
+
+```sh
+install -d -m 0700 data/dev/prometheus data/dev/grafana
+python3 -c 'import os,secrets; p="secrets/grafana-admin-password"; fd=os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600); os.write(fd,(secrets.token_urlsafe(36)+"\n").encode()); os.close(fd)'
+docker compose config --quiet
+docker compose up -d --build --wait --wait-timeout 900
+```
+
+La generación del secreto es **solo la primera vez**: si ya existe, conservarlo, no sobrescribirlo ni rotarlo para actualizar. `GRAFANA_DATA_DIR` permite una ruta existente propiedad UID/GID1000. Con sintaxis corta de bind, comprobar que todos los archivos/directorios fuente existen antes del `up`; un archivo inexistente no debe convertirse inadvertidamente en directorio. Grafana usa UID1000 y límite512MiB; su directorio persistente no pertenece a PostgreSQL. La receta sigue necesitando los secretos y el bootstrapSQL previos. No usar `down -v` para actualizar.
+
+Grafana y sus paneles quedan disponibles para revisión humana **antes de aprobar o crear commits**. H5.2 tampoco se da por aceptado por continuar esta fase. Alertmanager, reglas de alerta, receptores y pruebas de notificaciones corresponden a H5.4 y no se activan en este objetivo.
+
+En la primera instalación, Grafana puede tardar varios minutos en inicializar su SQLite interno: se permite hasta900s en esta receta. La web depende solo de que su contenedor se haya iniciado, **no** de que Grafana esté healthy; conserva la dependencia de API saludable. Mientras Grafana inicializa, ServiceDesk debe responder y `/grafana/` puede devolver502 temporal. En actualizaciones con datos ya inicializados no se repite ese bootstrap. No reiniciar ni borrar los datos de Grafana por un timeout de la primera inicialización.

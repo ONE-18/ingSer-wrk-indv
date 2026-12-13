@@ -4,7 +4,7 @@ Proyecto de clase: desarrollo en `/home/dev/ingSer` (lxc-dev) y despliegue futur
 
 ## Estado y seguimiento
 
-H1, H2.1–H2.3, H3.1–H3.4 y **H4.1 (objetivo #17)** están aceptados por el usuario. La base incluye usuario PostgreSQL específico, SQLAlchemy síncrono y `schema.sql` inicial con las tres entidades de la guía, sin gestor de migraciones. La API ofrece CRUD, comentarios, lectura de usuarios y salud; la web permite seleccionar un usuario sin contraseña y comentar con su autor automáticamente. Docker Compose gestiona web/API/BD. H2.4 conserva su entrega de verificación pendiente de aceptación explícita; no se cierra con H4.1. La selección de usuario no es autenticación real ni control de permisos. TLS y despliegue en VM siguen pendientes.
+H1, H2.1–H2.3, H3.1–H3.4 y **H4.1 (objetivo #17)** están aceptados por el usuario. La base incluye usuario PostgreSQL específico, SQLAlchemy síncrono y `schema.sql` inicial con las tres entidades de la guía, sin gestor de migraciones. La API ofrece CRUD, comentarios, lectura de usuarios y salud; la web permite seleccionar un usuario sin contraseña y comentar con su autor automáticamente. Docker Compose gestiona web/API/BD. H2.4 conserva su entrega de verificación pendiente de aceptación explícita; no se cierra con H4.1. La selección de usuario no es autenticación real ni control de permisos. H4.2 (HTTPS autofirmado en el entorno de desarrollo) está aceptado; el usuario confirmó el acceso por nombre y la confianza del certificado en Windows. El despliegue en VM sigue pendiente.
 
 Objetivos, decisiones, pruebas y entregas: https://project-viewer.proxlocal.duckdns.org/projects/ingSer-wrk-indv. La aprobación humana precede a cualquier commit; después se hace push verificado de la rama y se integra el trabajo aprobado en `master`, por instrucción expresa del usuario. Los SHAs y estados de publicación se registran en Project Viewer. No se incluyen cambios no aprobados ni se autorizan otros objetivos o despliegues por esa convención. Los avisos de commits se dan solo en la conversación.
 
@@ -12,9 +12,9 @@ Se mantiene `*.md` con excepción de `!README.md`. PLAN.md, DECISIONES.md y otro
 
 ## Preparación de la base
 
-Compose gestiona `web` (Nginx), `api` (FastAPI) y una única instancia `db` (PostgreSQL18 fijado por digest), con healthchecks y política `unless-stopped`. La BD conserva persistencia en `data/dev/postgres` (`DB_DATA_DIR` permite cambiar el destino); ni BD ni API publican puertos del host. Solo `web` publica `${WEB_BIND:-192.168.1.128}:${WEB_PORT:-8091}`. No hay perfiles, segunda BD o instancia de tests. Antes de arrancar una copia nueva:
+Compose gestiona `web` (Nginx), `api` (FastAPI) y una única instancia `db` (PostgreSQL18 fijado por digest), con healthchecks y política `unless-stopped`. La BD conserva persistencia en `data/dev/postgres` (`DB_DATA_DIR` permite cambiar el destino); ni BD ni API publican puertos del host. Solo `web` publica `${WEB_BIND:-192.168.1.128}:${WEB_PORT:-80}` para redirección y el puerto443 para HTTPS. No hay perfiles, segunda BD o instancia de tests. Antes de arrancar una copia nueva:
 
-- Instalar Docker/Compose y Python3.12 con uv para las herramientas actuales.
+- Instalar Docker/Compose, OpenSSL y Python3.12 con uv para las herramientas actuales.
 - Preparar el directorio de datos elegido y el secreto administrador local: `secrets`0700 y `secrets/db-dev-password`0600. No llegan mediante Git ni deben imprimirse o versionarse. No reutilizar ni borrar datos de otra instalación.
 - Disponer de la imagen fijada y las dependencias de `uv.lock`. Los comandos offline siguientes presuponen esa preparación; en una VM nueva puede ser necesario descargar esos artefactos previamente, manteniendo el lockfile y sin cambiar el runtime.
 
@@ -23,6 +23,8 @@ cd /home/dev/ingSer                    # o raíz del clon en la VM Linux
 export PATH="$HOME/.local/bin:$PATH"
 export UV_PYTHON_DOWNLOADS=never
 uv sync --locked --offline --python /usr/bin/python3
+uv run --locked --offline --python /usr/bin/python3 python scripts/create_dev_certificate.py \
+  --hostname servicedesk.test --ip 192.168.1.128
 docker compose config --quiet
 docker compose up -d --no-recreate --pull never --wait db
 uv run --locked --offline --python /usr/bin/python3 python scripts/init_app_db.py
@@ -108,7 +110,7 @@ Cada comprobación abre y cierra una conexión corta con el driver psycopg ya in
 - **Log:** registro de eventos y errores para diagnóstico, no una respuesta de estado.
 - **Alerta:** notificación ante una condición definida, basada en las señales observadas; no se implementa en este objetivo.
 
-Cuando exista un servidor accesible: `curl --fail-with-body "$API_BASE_URL/health"`, usando la URL real del operador. El contrato `200/503` figura en OpenAPI. No se ha desplegado aquí un servidor TCP, proxy o TLS. Una comprobación local con destino rechazado permite verificar `503` sin detener PostgreSQL; no equivale a simular la caída y recuperación real de la dependencia, ni al reinicio API/VM de la guía.
+Cuando exista un servidor accesible: `curl --fail-with-body "$API_BASE_URL/health"`, usando la URL real del operador. El contrato `200/503` figura en OpenAPI. En la verificación original de H3.4 todavía no había servidor TCP, proxy ni TLS; ese límite es histórico y queda superado por el despliegue Compose y H4.2 descritos después. Una comprobación local con destino rechazado permite verificar `503` sin detener PostgreSQL; no equivale a simular la caída y recuperación real de la dependencia, ni al reinicio API/VM de la guía.
 
 ## Pruebas locales, fuera de Git
 
@@ -169,7 +171,7 @@ Un identificador de ruta no entero, JSON mal formado, cuerpo no objeto, campos a
 
 - Contrato JSON OpenAPI en `/openapi.json`, con tipos, respuestas y ejemplo de entrada; Swagger integrado en `/docs`. Su HTML se ha comprobado en proceso, no se ha probado cargar sus recursos externos en un navegador.
 
-Ejemplos para el servidor Compose de desarrollo: configurar `API_BASE_URL=http://192.168.1.128:8091` (o la URL real del operador, sin barra final). `INCIDENT_ID` se obtiene del POST anterior. Estos ejemplos usan el mismo origen web/API.
+Ejemplos para el servidor Compose de desarrollo: configurar `API_BASE_URL=https://servicedesk.test` (o la URL real del operador, sin barra final). `INCIDENT_ID` se obtiene del POST anterior. Estos ejemplos usan el mismo origen web/API.
 ```bash
 : "${API_BASE_URL:?Configura la URL base real de la API}"
 curl --fail-with-body -X POST "$API_BASE_URL/api/incidents" \
@@ -205,7 +207,7 @@ No se incluyen autenticación real, creación/edición/borrado de usuarios, edic
 
 `web/index.html`, `web/styles.css` y `web/app.js` implementan una interfaz española en HTML, CSS y JavaScript vanilla, sin framework, build, npm, CDN, fuentes ni imágenes remotas. Permite listado paginado de 20 incidencias por ID ascendente, alta, detalle, edición de los cuatro campos (incluido estado), consulta/alta de comentarios y borrado con confirmación explícita. Las etiquetas son españolas y los valores enviados son los literales del contrato API. Título, descripción y comentario admiten texto vacío, sin máximos artificiales. Las fechas UTC de la API se muestran en español y en la zona horaria local del navegador, indicada en el detalle.
 
-Arquitectura de la guía: **Navegador → Interfaz web → API REST → PostgreSQL**. El navegador consume exclusivamente rutas HTTP relativas `/api/...` del mismo origen; nunca accede a SQL, secretos o conexiones PostgreSQL. El servicio `web` de Compose sirve `web/` mediante Nginx y encamina `/api/` y `/health` al contenedor `api`, sin exponer el puerto de API. Solo el puerto HTTP de web se publica en la IP LAN indicada. No se monta el frontend en FastAPI ni se añade CORS. TLS, certificado y despliegue en VM siguen pendientes de H4.2; no se afirma cumplimiento completo de ese objetivo. Abrir `index.html` con `file://` no es un método funcional de integración.
+Arquitectura de la guía: **Navegador → Interfaz web → API REST → PostgreSQL**. El navegador consume exclusivamente rutas HTTP relativas `/api/...` del mismo origen; nunca accede a SQL, secretos o conexiones PostgreSQL. El servicio `web` de Compose sirve `web/` mediante Nginx y encamina `/api/` y `/health` al contenedor `api`, sin exponer el puerto de API. Solo los puertos80/443 de web se publican en la IP LAN indicada; HTTP redirige a HTTPS salvo la descarga del certificado público. No se monta el frontend en FastAPI ni se añade CORS. HTTPS y certificado autofirmado de H4.2 están aceptados, con acceso desde Windows confirmado por el usuario. Otros clientes deben configurar su propia confianza y resolución. No se afirma despliegue o aceptación en la VM. Abrir `index.html` con `file://` no es un método funcional de integración.
 
 Al entrar se elige un **usuario ya existente** por su nombre. GET `/api/users` devuelve un array de `id` y `name`, ordenado por nombre e ID; no expone email ni crea usuarios. Los comentarios utilizan automáticamente ese usuario, sin introducir IDs. La cabecera indica el usuario elegido y permite **Cambiar usuario**. Se recuerda únicamente su ID en `sessionStorage` de la pestaña; al recargar se valida contra la lista actual, y si ya no existe se vuelve a la selección. Si el almacenamiento está bloqueado, la selección funciona en memoria hasta recargar. No se elige automáticamente al primer usuario. Si no existen usuarios o la API falla, se muestra la situación con opción de reintentar.
 
@@ -217,7 +219,7 @@ Se implementa primero y se realizan comprobaciones estáticas breves, **sin TDD,
 
 H2.4 sigue pendiente de aceptación. Las pruebas de aceptación Parte 1 del objetivo #57 y los ensayos reales de fallos (#30), reinicio (#57) y arranque (#31) siguen pendientes; la comprobación estática no los cierra. No se crean suites ni archivos de pruebas; se adapta únicamente el caso OpenAPI externo existente al endpoint de lectura de usuarios. H4.1 está aceptado; futuros cambios requieren su propia aprobación antes de commit, push e integración en master. No iniciar otros objetivos por esta aceptación.
 
-La revisión humana está disponible en `http://192.168.1.128:8091/`, servida por Docker Compose. Ya no hay un servidor SSH del agente que deba mantenerse activo. Esta URL HTTP de LAN no sustituye al despliegue final con TLS y VM. La aprobación de H4.1 incluye web, selector, GET /api/users, Compose y usuarios de ejemplo. Su consolidación y SHA final quedan registrados en Project Viewer.
+La revisión humana está disponible en `https://servicedesk.test/`, servida por Docker Compose. Ya no hay un servidor SSH del agente que deba mantenerse activo. La resolución del nombre y la confianza del certificado se explican en la sección H4.2; no se ha verificado el despliegue en VM. La aprobación de H4.1 incluye web, selector, GET /api/users, Compose y usuarios de ejemplo. Su consolidación y SHA final quedan registrados en Project Viewer.
 
 ## Ejecutar y actualizar con Docker Compose
 
@@ -234,6 +236,54 @@ docker compose ps
 
 La aplicación sigue funcionando al terminar el comando o cerrar el agente. `web` sirve los archivos estáticos montados en solo lectura y hace proxy a `api:8000`; la API conecta a `db:5432` con `servicedesk_app`. No se expone el puerto de PostgreSQL ni el de Uvicorn. El Dockerfile utiliza Python3.12 y uv fijados por digest, `uv.lock`, sin dependencias dev; la API ejecuta como UID/GID1000 para leer el archivo secreto privado existente, montado solo en ese servicio. Nginx usa su usuario no privilegiado. No se añaden migraciones ni inicialización automática de tablas.
 
-La IP y puerto de web se adaptan con `WEB_BIND` y `WEB_PORT` (véase `.env.example`); cambiarlo puede ampliar exposición y debe ser una elección explícita del operador. En otra VM debe indicarse su IP de acceso. La configuración actual es HTTP de desarrollo LAN, no una publicación HTTPS ni una prueba de arranque de la VM.
+La IP y puerto HTTP de web se adaptan con `WEB_BIND` y `WEB_PORT` (véase `.env.example`); cambiarlo puede ampliar exposición y debe ser una elección explícita del operador. En otra VM debe indicarse su IP de acceso. La configuración actual sirve HTTPS de desarrollo LAN en443 y redirige HTTP desde80; no constituye una prueba de arranque o despliegue en la VM.
 
 La sustitución del antiguo adaptador por Compose mantuvo exactamente el mismo contenedor, imagen y mounts de la BD y comprobó los hashes de sus filas. El selector sin contraseña se comprobó en navegador: entrada por nombre, comentario con autor automático, restauración al recargar la pestaña y Cambiar usuario. Solo se limpiaron registros sintéticos propios, conservando los datos creados durante la revisión del usuario. La comprobación OpenAPI existente se adaptó al GET /api/users y pasó; no se añadió una suite.
+
+## HTTPS autofirmado (H4.2, aceptado)
+
+URL elegida: **https://servicedesk.test/**. También funciona **https://192.168.1.128/**, porque el certificado incluye ambos destinos en SAN. El puerto anterior8091 deja de publicarse. Se mantiene una sola entrada Nginx de Compose; API y BD siguen internas. Nginx escucha sin privilegios en8080/8443 del contenedor, publicados como80/443 en la IP LAN indicada. No se ha tocado Nginx Proxy Manager, DNS global, firewall ni otros servicios.
+
+### Resolver el nombre y confiar en el certificado
+
+El nombre elegido no se configura automáticamente en los equipos. Añadir en DNS local o en el archivo hosts del equipo cliente:
+
+```text
+192.168.1.128 servicedesk.test
+```
+
+En Linux el archivo es `/etc/hosts`; en Windows, `C:\Windows\System32\drivers\etc\hosts`, con los permisos de administración correspondientes. Sin esa entrada se puede usar directamente la URL HTTPS por IP.
+
+El certificado es autofirmado: el navegador mostrará un aviso hasta configurarlo como confiable en el equipo/navegador. El agente no ha instalado esa confianza en tu ordenador. Se puede descargar únicamente el certificado **público** en `http://192.168.1.128/servicedesk.crt` (o la misma ruta bajo HTTPS después de confiar). Antes de confiar, comprobar su huella SHA256 por un canal conocido; la huella de esta instalación figura en la entrega de Project Viewer y puede consultarse con:
+
+```bash
+openssl x509 -in secrets/tls/servicedesk.crt -noout -fingerprint -sha256
+```
+
+La descarga pública HTTP es la única excepción a la redirección general308, y permite preparar confianza sin desactivar validación TLS. No se publica la clave privada. No usar `curl -k` como prueba de aceptación ni instalar la clave privada en el cliente.
+
+### Generar la pareja y ejecutar
+
+```bash
+uv run --locked --offline --python /usr/bin/python3 python scripts/create_dev_certificate.py \
+  --hostname servicedesk.test --ip 192.168.1.128
+docker compose up -d --build
+```
+
+El generador usa OpenSSL: RSA2048/SHA256,365días, uso serverAuth y SAN DNSservicedesk.test/IP192.168.1.128/IP127.0.0.1. La pareja queda en `secrets/tls/`, excluida de Git y del contexto de imagen. El directorio es0700, certificado0644 y clave0640: solo propietario/grupo pueden leer la clave, sin acceso para otros. El contenedor Nginx añade el grupo `TLS_KEY_GID` (1000 aquí) para leer el archivo secreto, sin elevar su usuario ni montar el secreto de la aplicación. Este valor debe coincidir con el GID real del archivo `servicedesk.key`: el generador fija el modo0640, pero conserva el grupo que herede del usuario/directorio. Comprobarlo con `stat -c "%g" secrets/tls/servicedesk.key` y configurar TLS_KEY_GID con ese número si es distinto, antes de ejecutar Compose. La API y la BD no reciben la clave TLS.
+
+Si ambos archivos existen, el generador los conserva y valida nombre/IP/fechas; no los sustituye ni renueva automáticamente. Si falta uno, se detiene sin sobrescribir. Cambiar nombre/IP o renovar un certificado requiere una decisión explícita. Para otra VM, usar su IP al generar una pareja apropiada y adaptar WEB_BIND/DNS; no asumir que la pareja privada llega mediante Git.
+
+### Comprobación breve realizada
+
+Se validaron la configuración Nginx y Compose y se recreó **solo web**. API y BD conservaron ID/imagen/mounts/StartedAt y todas las filas previas conservaron sus hashes. Los tres servicios están healthy. El healthcheck de web usa HTTPS con `curl --cacert`, verificando también el SANIP127.0.0.1.
+
+Ejemplo de comprobación sin depender de un cambio de DNS del equipo y sin omitir validación:
+
+```bash
+curl --cacert secrets/tls/servicedesk.crt \
+  --resolve servicedesk.test:443:192.168.1.128 https://servicedesk.test/health
+curl --cacert secrets/tls/servicedesk.crt https://192.168.1.128/health
+```
+
+Ambas respuestas fueron200. También respondieron por HTTPS raíz, JS/CSS, usuarios, OpenAPI y Swagger; HTTP redirige preservando ruta y query. Un nombre distinto y la ausencia de confianza explícita fueron rechazados por el cliente TLS. El certificado descargado coincide byte a byte con el generado, y repetir el generador no alteró certificado ni clave. No se añadieron suites ni TDD. El usuario confirmó posteriormente que funciona desde Windows tras configurar nombre y confianza. No se afirma que otros clientes estén configurados; el despliegue VM y las pruebas completas del objetivo #57 siguen pendientes.

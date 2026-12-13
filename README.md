@@ -287,3 +287,41 @@ curl --cacert secrets/tls/servicedesk.crt https://192.168.1.128/health
 ```
 
 Ambas respuestas fueron200. También respondieron por HTTPS raíz, JS/CSS, usuarios, OpenAPI y Swagger; HTTP redirige preservando ruta y query. Un nombre distinto y la ausencia de confianza explícita fueron rechazados por el cliente TLS. El certificado descargado coincide byte a byte con el generado, y repetir el generador no alteró certificado ni clave. No se añadieron suites ni TDD. El usuario confirmó posteriormente que funciona desde Windows tras configurar nombre y confianza. No se afirma que otros clientes estén configurados; el despliegue VM y las pruebas completas del objetivo #57 siguen pendientes.
+
+
+## Operación y seguridad básica (H4.3, aceptado)
+
+La revisión se hizo sobre los contenedores reales del LXC de desarrollo, no sobre una VM nueva. API ejecuta con UID 1000, Nginx con UID 101 y los procesos PostgreSQL con UID 999. Ningún servicio usa `privileged`, capacidades adicionales o el socket Docker. La aplicación conecta como `servicedesk_app`, sin superusuario, creación de roles/BD, replicación ni bypass de RLS. Esto no añade autenticación: cualquier cliente con conectividad puede usar la aplicación.
+
+Solo Nginx publica 80/443 en la IP LAN. API y BD no publican puertos. Los secretos se montan por archivo, en solo lectura y solo en el servicio que los necesita; no aparecen como valores en variables de entorno ni están versionados. Las fuentes locales permitidas para COPY son `app/`, `pyproject.toml` y `uv.lock`, excluyendo cachés. La clave TLS no se sirve por HTTP; `/servicedesk.crt` es únicamente el certificado público. No se modificó el firewall global del LXC compartido ni se auditaron servicios ajenos.
+
+Los tres servicios usan logs `json-file` con `max-size: 5m` y `max-file: 2`. Se comprobaron estos límites en Docker, sin provocar la rotación con tráfico artificial. Los timestamps observados son UTC: Nginx usa `+0000`, PostgreSQL registra en UTC y Docker añade prefijos UTC a las salidas de API. Las muestras revisadas son peticiones sintéticas 200/404 y checkpoints de BD, sin cuerpos de incidencias/comentarios ni secretos. SQLAlchemy tiene `echo=False` y `hide_parameters=True`; PostgreSQL no registra todas las sentencias. Las URLs sí se registran: no introducir secretos en rutas o parámetros.
+
+Desde la carpeta del proyecto, estos son comandos operativos disponibles, **no órdenes ejecutadas durante esta revisión**:
+
+```bash
+# Estado y logs acotados del proyecto.
+docker compose ps
+docker compose logs --tail 100 --timestamps web api db
+
+# Operación habitual: crear/actualizar y dejar en segundo plano.
+docker compose up -d --build
+
+# Solo cuando se decida interrumpir el servicio: parada voluntaria y arranque.
+docker compose stop
+docker compose start
+
+# Reinicio explícito de API existente, sin aplicar cambios de configuración.
+# Compose reinicia también web por depends_on.api.restart: true.
+docker compose restart api
+```
+
+La política `unless-stopped` reacciona a la salida del proceso; una parada voluntaria no se trata como un fallo ni se revierte automáticamente, tampoco al reiniciar Docker. Un estado `unhealthy` por sí solo no reinicia un contenedor. `service_healthy` ordena el arranque de dependencias, pero no garantiza recuperación transparente ante cualquier fallo posterior. La recreación de API mediante Compose reinicia web para que Nginx actualice su upstream; no se promete ese comportamiento para recreaciones ajenas a Compose.
+
+Los datos PostgreSQL permanecen en el bind mount `data/dev/postgres` (o `DB_DATA_DIR`), no en la capa efímera del contenedor. No borrar datos o secretos para resolver fallos ni usar limpiezas globales. Docker está habilitado al inicio en este LXC; no se verificó un reinicio de la máquina ni el arranque de una futura VM.
+
+### Evidencia y límites de H4.3
+
+Se verificaron configuración efectiva, identidades, rol SQL, permisos y distribución de secretos, puertos, persistencia, healthchecks, logs y política de reinicio. Peticiones HTTPS con validación de CA y nombre devolvieron 200 en `/health`, 404 en una ruta API sintética y 404 para `/servicedesk.key`. Las peticiones se correlacionaron con logs de web/API y se revisaron muestras reales de BD. Las huellas de las tres tablas y los IDs/horas de inicio de los contenedores no cambiaron; web/API/BD siguieron saludables. No hubo escrituras de negocio ni reinicios de servicios.
+
+Esta revisión no ejecutó la aceptación funcional completa #57, caídas/reinicios reales de #30 ni reinicio de máquina de #31. Esos ensayos requieren su autorización y evidencia propias; no se presentan como superados por inspeccionar la configuración. Los comandos de parada/arranque anteriores están documentados, no ensayados en esta entrega. Resultados y artefactos detallados en Project Viewer, objetivo #19.

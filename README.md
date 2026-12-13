@@ -486,3 +486,56 @@ El navegador de automatización rechazó inicialmente el autofirmado por autorid
 El usuario acepta los resultados de H4.P en LXC y la documentación de H4.4. H4.P conserva pendientes los criterios de despliegue, exposición y reboot/arranque automático en VM: **el usuario realizará el despliegue al terminar todo el proyecto**, sin que ello bloquee el desarrollo de la Parte 2 ni el cierre documental de H4.4. No se presentan esos criterios como superados ni se autoriza al agente a desplegar/reiniciar la VM. Las evidencias de la instalación final se incorporarán sin duplicar el ensayo de #31. No se crea una entrega académica separada de Parte 1.
 
 Al actualizar la matriz, distinguir **documentado**, **verificado en LXC**, **verificado en VM** y **pendiente**, con fecha, SHA probado, origen, procedimiento, resultado y referencia concreta de evidencia. No rellenar resultados por inferencia ni marcar objetivos `done` sin aceptación. Los ensayos de Parte 2 permanecen en sus propios objetivos; no se añaden monitorización, backups programados, servicios de pruebas ni requisitos TDD en H4.4.
+
+
+## Indicadores y alcance de monitorización (H5.1, aceptado)
+
+Se definen antes de instalar monitorización permanente, conforme a la guía pp20–23. Esta fase **no implementa `/metrics`, Prometheus, Grafana ni alertas**; corresponden a H5.2–H5.4. La VM se desplegará por el usuario al terminar todo. Las métricas se separarán por contexto: `lxc_dev`/entorno final, origen y servicio; el LXC compartido no equivale al proceso API ni al host Proxmox.
+
+### Qué se medirá y por qué
+
+Fuentes y nombres siguientes son un diseño para H5.2, no series que ya publique la API. Ventana inicial propuesta de 5 minutos para tasas/percentiles; no fija umbrales de alerta ni objetivos de rendimiento.
+
+| Indicador | Definición/unidad y fuente prevista | Justificación y alcance |
+| --- | --- | --- |
+| CPU | Tiempo de CPU acumulado y su tasa, en segundos y núcleos usados; para el cgroup visible, `cpu.stat/usage_usec`. Porcentaje solo con denominador/capacidad verificados. | Detectar presión/saturación. Distinguir cgroup delegado, vista de kernel y proceso; 4 CPUs de afinidad no prueban cuota ilimitada o reservada. No atribuir automáticamente `node_cpu_seconds_total` al uso exclusivo del LXC o ServiceDesk. |
+| Memoria | Consumo en bytes del cgroup raíz visible (`memory.current`) y capacidad/límite efectivo si se conoce. `memory.max=max` significa sin límite en ese nivel, no ausencia de límites de ancestros. | Detectar presión sin representar RAM del kernel compartido como asignación del LXC. `MemAvailable` del exporter en LXCFS requiere corroboración y no se acepta para RAM del LXC por el solo hecho de existir. |
+| Disco | Capacidad y bytes disponibles del filesystem que contiene los datos; porcentaje disponible = disponibles/capacidad. | Prevenir agotamiento del almacenamiento compartido. No equivale a tamaño de PostgreSQL, a I/O exclusivo de la aplicación ni a espacio de una capa overlay. |
+| Red | Contadores de bytes RX/TX y sus tasas en B/s por interfaz LAN validada. | Detectar cambios de tráfico. En desarrollo `eth0` es una interfaz observada del LXC; no sumar indiscriminadamente loopback, bridges y veth. La interfaz del exporter aislado no es la LAN del LXC. |
+| Carga | Load average 1/5/15 como referencia, con el contexto exacto de `/proc/loadavg` identificado. | Señal de trabajo en ejecución/espera; no porcentaje CPU ni diagnóstico suficiente por sí solo. Coincidir con una lectura del LXC no prueba aislamiento de la carga del kernel compartido. |
+| Peticiones/RPS | Contador acumulado de respuestas API y tasa por segundo, por método/ruta normalizada/código. | Medir actividad del servicio. Separar `/health` y `/metrics` del tráfico de negocio para que las sondas no simulen demanda de usuarios. |
+| Errores | Conteo y tasa de respuestas 5xx sobre peticiones de negocio; registrar 4xx por separado. Sin tráfico: sin muestra/N/A, no error demostrado ni disponibilidad garantizada. | Detectar fallos de servidor sin confundir validación/404 con avería. El 503 de salud pertenece a disponibilidad, no al contador de negocio. |
+| Latencia | Histograma de duración HTTP en segundos, con media y p95 derivados; por ruta normalizada, sin IDs. | Detectar degradación. p95 es una estimación de la distribución; no es la media ni se obtiene promediando percentiles entre instancias.[6] |
+| Disponibilidad API | Distinguir `up` del scrape, respuesta de proceso y resultado del recorrido HTTPS `/health`. | Un scrape correcto solo prueba acceso a métricas. `/health`200 acredita API y consulta de BD en ese instante; 503 puede demostrar API viva pero dependencia no disponible. |
+| Disponibilidad PostgreSQL | Resultado de la consulta real `SELECT 1` del health existente, con la identidad técnica de aplicación. | Es el mínimo exigido de BD, no CRUD completo. Si API/sonda no pueden responder, estado BD desconocido/no observado; no inferir automáticamente que PostgreSQL cayó. No exige otro rol o una segunda BD. |
+
+La instrumentación usará contadores para eventos, gauges para estados/consumo y un histograma para duración.[5] Etiquetas propuestas acotadas: método, plantilla de ruta y código; contexto/servicio en la recopilación. Por ejemplo, `/api/incidents/{incident_id}` y `/api/incidents/{incident_id}/comments`, no cada ID concreto. Rutas no reconocidas se agrupan como `unmatched`. Nunca usar usuario, email, título, comentario, query completa o ID como etiqueta; se sigue la recomendación de limitar cardinalidad.[4] No se crean SLO, cobertura, CI, nuevas suites o escenarios de carga por esta definición.
+
+### Qué se comprobó realmente en el LXC
+
+Evaluación acotada del 2026-12-13, artefactos `.git/h5-1-indicators/` y objetivo #21 en Project Viewer:
+
+- El LXC presenta `/proc/meminfo` mediante LXCFS (mecanismo de virtualización descrito por su proyecto oficial).[3] En la captura: `MemTotal=8589934592` bytes. Dentro de la API y de Node Exporter sin adaptar `/proc`, el valor observado es `16542715904` bytes. Esta segunda vista no se puede presentar como RAM asignada al LXC ni como una medición autorizada de todos los recursos físicos Proxmox.
+- Cgroup v2: se observaron afinidad/cpuset de 4 CPUs y `cpu.max=max 100000`, `memory.max=max` en la raíz visible. No son prueba de que los ancestros ocultos no limiten recursos. `memory.current` de esa raíz agrega su contexto delegado, no solo el ServiceDesk.
+- Se probó la imagen oficial Node Exporter v1.13.1, fijada por el digest `sha256:011e2d12c5bff759b90804bda642664775d7b4b127bf5148539bb82d3f590bb7`. Los contenedores fueron efímeros: UID65534, raíz de contenedor solo lectura, capacidades retiradas, sin privilegios, Docker socket, host PID/network ni puertos publicados. Se retiraron todos; solo queda la imagen en caché, no un monitor permanente.
+- El intento de montar archivos directamente sobre el `/proc` protegido del contenedor fue rechazado por runc y se retiró. No se cambiaron políticas ni privilegios. La alternativa empleó las opciones soportadas `--path.procfs`/`--path.rootfs`, leyendo únicamente archivos concretos de metadatos bajo otro directorio y un directorio vacío del filesystem del proyecto; nunca se montó `/` del LXC ni sus secretos.
+- En esa alternativa la capacidad RAM coincidió con 8GiB, pero `MemAvailable` exportado fue `8586518528` frente a `5899927552` bytes observados en el LXC al finalizar la captura. La diferencia es compatible con una vista dependiente del contexto lector de LXCFS, no con una medida validada del agregado LXC; no se han aislado todas sus causas.[3] **Acertar el total no valida el consumo/disponible del LXC**. Esa serie no se usará como RAM disponible del LXC sin otra fuente corroborada.
+- El filesystem probado coincidió en capacidad (`52521566208` bytes) con el que aloja el proyecto, sin leer sus datos. La captura observó 4.54 GB (8.65 %) disponibles. Es una advertencia de capacidad del LXC compartido, no una causa atribuida a esta aplicación; no se borró ni compactó nada.
+- La red siguió perteneciendo al exporter aislado: no aparecía `eth0` del LXC aunque existía una fuente `/proc` alternativa. El código de v1.13.1 confirma que netdev usa Netlink por defecto; cambiar `path.procfs` por sí solo no cambia el namespace consultado por Netlink.[2]
+- Todos los collectors habilitados informaron éxito incluso con esas diferencias. **Un scrape o collector verde no acredita el alcance semántico de las métricas.** CPU/carga coincidentes son lecturas de la vista visible, no prueba de consumo exclusivo del LXC, la API o el host físico.
+
+### Decisión propuesta para H5.2, sin aplicarla todavía
+
+No desplegar Node Exporter con sus valores Docker predeterminados y etiquetarlos como sistema LXC: su documentación advierte que dentro de Docker se debe comprobar el alcance del host.[1] Mantener el mecanismo de exportación del sistema, pero validar cada familia: filesystem mediante una referencia vacía/solo metadatos del mismo almacenamiento; red con fuente de la interfaz correcta (si se usa `/proc`, no dejar Netlink consultando otro namespace); consumo CPU/RAM mediante los contadores cgroup adecuados y límites identificados, sin interpretar `max` como infinito ni usar el `MemAvailable` engañoso. La lectura acotada de esos contadores es una alternativa a montar toda la raíz, usar `privileged` o introducir cAdvisor/socket Docker por defecto; su integración concreta queda por implementar y comprobar en H5.2.
+
+No se ha validado aún un despliegue permanente que cubra todas las familias. Si una fuente exige privilegios/montajes excesivos, detenerse y acordar alternativa; no ampliar permisos o publicar servicios por inferencia. Las métricas que no tengan alcance validado se marcarán desconocidas/no aptas, en lugar de presentarlas como correctas. Al instalar en la VM final habrá que corroborar sus propios namespaces, cgroups, interfaz y filesystem; el LXC no sustituye esa comprobación.
+
+Fuentes primarias consultadas: guía pp20–23; README y `collector/netdev_linux.go` del repositorio oficial `prometheus/node_exporter` en v1.13.1; README oficial `lxc/lxcfs`; documentación Prometheus «Instrumentation» y «Metric types». URLs y copia de las fuentes pertinentes en la evidencia auxiliar; son referencias técnicas, no autorizaciones de despliegue.
+
+Sources:
+[1] https://raw.githubusercontent.com/prometheus/node_exporter/v1.13.1/README.md — node-readme
+[2] https://raw.githubusercontent.com/prometheus/node_exporter/v1.13.1/collector/netdev_linux.go — netdev
+[3] https://raw.githubusercontent.com/lxc/lxcfs/main/README.md — lxcfs
+[4] https://github.com/prometheus/docs/blob/a3b8f4859b5b03b570a4fe494c7a039930c35e6c/docs/practices/instrumentation.md — instrumentation
+[5] https://github.com/prometheus/docs/blob/a3b8f4859b5b03b570a4fe494c7a039930c35e6c/docs/concepts/metric_types.md — types
+[6] https://github.com/prometheus/docs/blob/a3b8f4859b5b03b570a4fe494c7a039930c35e6c/docs/practices/histograms.md — histograms

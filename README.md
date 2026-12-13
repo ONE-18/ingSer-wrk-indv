@@ -4,36 +4,151 @@ Proyecto de clase: desarrollo en `/home/dev/ingSer` (lxc-dev) y despliegue futur
 
 ## Estado y seguimiento
 
-H1, H2.1–H2.3, H3.1–H3.4 y **H4.1 (objetivo #17)** están aceptados por el usuario. La base incluye usuario PostgreSQL específico, SQLAlchemy síncrono y `schema.sql` inicial con las tres entidades de la guía, sin gestor de migraciones. La API ofrece CRUD, comentarios, lectura de usuarios y salud; la web permite seleccionar un usuario sin contraseña y comentar con su autor automáticamente. Docker Compose gestiona web/API/BD. H2.4 conserva su entrega de verificación pendiente de aceptación explícita; no se cierra con H4.1. La selección de usuario no es autenticación real ni control de permisos. H4.2 (HTTPS autofirmado en el entorno de desarrollo) está aceptado; el usuario confirmó el acceso por nombre y la confianza del certificado en Windows. El despliegue en VM sigue pendiente.
+H1, H2.1–H2.3, H3.1–H3.4 y **H4.1 (objetivo #17)** están aceptados por el usuario. La base incluye usuario PostgreSQL específico, SQLAlchemy síncrono y `schema.sql` inicial con las tres entidades de la guía, sin gestor de migraciones. La API ofrece CRUD, comentarios, lectura de usuarios y salud; la web permite seleccionar un usuario sin contraseña y comentar con su autor automáticamente. Docker Compose gestiona web/API/BD. H2.4 conserva su entrega de verificación pendiente de aceptación explícita; no se cierra con H4.1. La selección de usuario no es autenticación real ni control de permisos. H4.3 (seguridad y operación básica en el LXC) está aceptado. H4.4 (#20) está aceptado como consolidación documental. Las comprobaciones de H4.P (#57) realizadas en LXC están aceptadas; los criterios de VM quedan diferidos al final, sin bloquear la Parte 2 ni crear una entrega académica independiente de Parte 1. H4.2 (HTTPS autofirmado en el entorno de desarrollo) está aceptado; el usuario confirmó el acceso por nombre y la confianza del certificado en Windows. El despliegue en VM lo realizará el usuario al terminar el proyecto completo, no antes de abordar la Parte 2.
 
 Objetivos, decisiones, pruebas y entregas: https://project-viewer.proxlocal.duckdns.org/projects/ingSer-wrk-indv. La aprobación humana precede a cualquier commit; después se hace push verificado de la rama y se integra el trabajo aprobado en `master`, por instrucción expresa del usuario. Los SHAs y estados de publicación se registran en Project Viewer. No se incluyen cambios no aprobados ni se autorizan otros objetivos o despliegues por esa convención. Los avisos de commits se dan solo en la conversación.
 
 Se mantiene `*.md` con excepción de `!README.md`. PLAN.md, DECISIONES.md y otros Markdown locales pueden seguir ignorados como apoyo histórico; no son la única fuente del estado vigente.
 
-## Preparación de la base
+## Preparación inicial y despliegue en VM Linux (H4.4)
 
-Compose gestiona `web` (Nginx), `api` (FastAPI) y una única instancia `db` (PostgreSQL18 fijado por digest), con healthchecks y política `unless-stopped`. La BD conserva persistencia en `data/dev/postgres` (`DB_DATA_DIR` permite cambiar el destino); ni BD ni API publican puertos del host. Solo `web` publica `${WEB_BIND:-192.168.1.128}:${WEB_PORT:-80}` para redirección y el puerto443 para HTTPS. No hay perfiles, segunda BD o instancia de tests. Antes de arrancar una copia nueva:
+**Receta para el despliegue que realizará el usuario al finalizar todo el proyecto, no despliegue realizado.** Preparar la VM o su acceso no es requisito para cerrar esta consolidación documental ni para avanzar con la Parte 2. Sus valores reales se concretarán al instalar; `192.168.1.128` pertenece al LXC de desarrollo, no es un destino VM. Esta guía no autoriza crear máquinas, cambiar host/firewall/DNS/Nginx Proxy Manager ni reiniciar equipos. H4.4 (#20) consolida documentación y evidencias progresivas para la **única entrega final conjunta de Partes 1 y 2** de H7.4 (#32): no exige ahora memoria terminada, vídeo grabado ni entrega académica separada de Parte 1.
 
-- Instalar Docker/Compose, OpenSSL y Python3.12 con uv para las herramientas actuales.
-- Preparar el directorio de datos elegido y el secreto administrador local: `secrets`0700 y `secrets/db-dev-password`0600. No llegan mediante Git ni deben imprimirse o versionarse. No reutilizar ni borrar datos de otra instalación.
-- Disponer de la imagen fijada y las dependencias de `uv.lock`. Los comandos offline siguientes presuponen esa preparación; en una VM nueva puede ser necesario descargar esos artefactos previamente, manteniendo el lockfile y sin cambiar el runtime.
+### 1. Prerrequisitos que confirmar en la VM real
+
+- Ubuntu 24.04 preparado por el operador, Git, Python 3.12 y uv, OpenSSL, Docker Engine y plugin Docker Compose, con acceso SSH por clave propia y huella de servidor verificada. La base pide Python 3.12 o posterior como herramienta, pero **el proyecto exige `>=3.12,<3.13`**: usar Python 3.12 para estos comandos. No instalar paquetes ni modificar privilegios automáticamente desde esta guía.
+- Motor Docker disponible, con arranque al inicio habilitado por el operador; cuenta con acceso autorizado a Docker y capacidad/espacio suficiente para imágenes y almacenamiento persistente. `unless-stopped` no sustituye habilitar el motor ni demuestra arranque tras reboot. No crear unidades systemd propias ni cron para la aplicación.
+- **Operador UID/GID 1000:1000**: comprobar `id -u` e `id -g` antes de crear secretos. La imagen API usa `USER 1000:1000` fijo y el secreto de aplicación es 0600. Si la VM usa otra identidad, detener la preparación y resolver esa limitación con revisión específica; no hacer el secreto legible a todos, `chown` indiscriminados ni cambiar el runtime como atajo documental.
+- Acceso propio del usuario al repositorio **privado** `ONE-18/ingSer-wrk-indv` desde la VM (por ejemplo, clave propia autorizada en GitHub). No copiar tokens, contraseñas, claves privadas ni secretos del LXC/Hermes a la VM, ni incluir credenciales en URLs o comandos. La clave de administración SSH y la de acceso Git tienen funciones distintas.
+- Elegir IP de la VM, nombre de acceso y ruta local de datos. Puertos previstos: TCP22 (SSH por clave), TCP443 (HTTPS Nginx) y TCP80 (redirección y certificado público). Confirmar disponibilidad; no abrir puertos globalmente ni cerrar servicios ajenos. API8000 y PostgreSQL5432 quedan **solo internos**, sin publicación; verificar después su exposición real.
+
+Consultas previas en la VM, sin instalar ni reiniciar nada:
 
 ```bash
-cd /home/dev/ingSer                    # o raíz del clon en la VM Linux
-export PATH="$HOME/.local/bin:$PATH"
-export UV_PYTHON_DOWNLOADS=never
-uv sync --locked --offline --python /usr/bin/python3
-uv run --locked --offline --python /usr/bin/python3 python scripts/create_dev_certificate.py \
-  --hostname servicedesk.test --ip 192.168.1.128
-docker compose config --quiet
-docker compose up -d --no-recreate --pull never --wait db
-uv run --locked --offline --python /usr/bin/python3 python scripts/init_app_db.py
-
-docker compose exec -T db psql -X -U servicedesk_app -d servicedesk \
-  -v ON_ERROR_STOP=1 --single-transaction < schema.sql
+cat /etc/os-release
+id
+python3.12 --version
+uv --version
+openssl version
+git --version
+docker version
+docker compose version
+systemctl is-enabled docker
+ss -ltn
 ```
 
-El último comando crea las tablas desde SQL como usuario de aplicación, usando el socket interno del contenedor: no requiere publicar5432 ni descubrir una IP para instalar el esquema. `schema.sql` se aplica al preparar la base; `CREATE TABLE IF NOT EXISTS` permite repetirlo sin borrar datos, pero **no actualiza ni convierte tablas existentes**. No hay revisiones, autogeneración, upgrades/downgrades ni historial de migraciones.
+La consulta del motor no cambia systemd. Si falta un prerrequisito, acordar su preparación antes de continuar. Las herramientas verificadas en el LXC no acreditan su existencia ni versiones en la VM.
+
+### 2. Clonar código aprobado y parametrizar antes del primer arranque
+
+Desde la cuenta operadora de la VM, en un directorio padre elegido y sin un clon `ingSer` previo:
+
+```bash
+git clone --branch master --single-branch git@github.com:ONE-18/ingSer-wrk-indv.git ingSer
+cd ingSer
+git status --short
+git rev-parse HEAD
+```
+
+Contrastar el SHA con la revisión de `master` aprobada en Project Viewer; no desplegar una punta posterior no revisada. La rama documental de trabajo no autoriza publicación ni despliegue. Mantener el directorio/nombre de proyecto (`ingser` en Compose) durante futuras actualizaciones para no apuntar a otro almacenamiento.
+
+Usar **Bash**, ejecutar los bloques en orden y detenerse ante cualquier error. En esa misma sesión, configurar los valores reales, no los ejemplos del LXC:
+
+```bash
+set -eu
+read -r -p 'IP de la VM confirmada por el operador: ' VM_IP
+read -r -p 'Nombre DNS elegido para el certificado: ' VM_NAME
+: "${VM_IP:?Falta la IP real de la VM}"
+: "${VM_NAME:?Falta el nombre elegido}"
+export VM_IP VM_NAME
+export DB_DATA_DIR=./data/vm/postgres
+export TLS_KEY_GID="$(id -g)"
+test "$(id -u):$(id -g)" = '1000:1000'
+# Creación exclusiva: no sobrescribir la configuración de otra instalación.
+(set -o noclobber; printf 'WEB_BIND=%s\nWEB_PORT=80\nDB_DATA_DIR=%s\nTLS_KEY_GID=%s\n' \
+  "$VM_IP" "$DB_DATA_DIR" "$TLS_KEY_GID" > .env)
+```
+
+`.env` local solo contiene parámetros, **nunca credenciales**. Si ya existe, revisar/adaptar conscientemente esos parámetros en lugar de repetir su creación. No usar la IP predeterminada de `.env.example` en la VM. `WEB_BIND` limita la interfaz publicada y `DB_DATA_DIR` selecciona un bind mount: su ruta debe permanecer estable y no pertenecer a otra instalación. Las variables exportadas tienen precedencia sobre `.env`; mantenerlas coherentes o abrir una sesión sin sobrescrituras al operar después.
+
+### 3. Directorios y secreto administrador nuevo, local y privado
+
+Desde la raíz del clon, crear el directorio elegido y el secreto administrador sin mostrar su valor ni reemplazar uno existente. Este bloque es para instalación nueva; si detecta un secreto existente se detiene para revisar el estado, no lo rota:
+
+```bash
+mkdir -p -- "$DB_DATA_DIR"
+python3.12 - <<'PYSECRET'
+import os
+import secrets
+from pathlib import Path
+
+if (os.getuid(), os.getgid()) != (1000, 1000):
+    raise SystemExit('Se requiere operador UID/GID 1000:1000; detener y revisar')
+directory = Path('secrets')
+if directory.is_symlink():
+    raise SystemExit('secrets no puede ser un enlace simbólico')
+directory.mkdir(mode=0o700, exist_ok=True)
+if not directory.is_dir() or directory.stat().st_mode & 0o077:
+    raise SystemExit('secrets debe ser un directorio privado 0700')
+fd = os.open(directory / 'db-dev-password', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(fd, 'w') as stream:
+    stream.write(secrets.token_urlsafe(32) + '\n')
+print('Secreto administrador local creado, sin mostrar su valor')
+PYSECRET
+```
+
+El nombre `db-dev-password` se conserva porque Compose referencia ese archivo también en la VM; **no indica copiar el secreto de desarrollo**. No preparar otro rol/BD ni leer el secreto administrador para aplicar SQL. No cambiar propietarios/permisos de datos existentes por rutina. Datos, `.env`, secretos, certificados y `.venv` son locales excluidos de Git y del contexto de imagen. Custodiarlos por separado del código; Git no es su backup.
+
+### 4. Dependencias bloqueadas y pareja TLS propia de la VM
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+export UV_PYTHON_DOWNLOADS=never
+uv sync --locked --python /usr/bin/python3.12
+uv run --locked --python /usr/bin/python3.12 python scripts/create_dev_certificate.py \
+  --hostname "$VM_NAME" --ip "$VM_IP"
+stat -c '%a %u:%g %n' secrets secrets/db-dev-password secrets/tls secrets/tls/servicedesk.key
+stat -c '%g' secrets/tls/servicedesk.key
+```
+
+Se necesita acceso a las dependencias de `uv.lock` y las imágenes fijadas por digest para build/arranque. `--locked` no actualiza el lockfile. Añadir `--offline` solo si se preparó previamente la caché requerida; una VM nueva no la hereda del LXC. No instalar las pruebas externas para arrancar la aplicación.
+
+El generador incorpora el nombre, la **IP real** y 127.0.0.1 al SAN. Conserva una pareja existente y valida nombre/IP/fechas; no renueva ni rota automáticamente. Si falta un archivo o no cubren el destino, detenerse y acordar la corrección sin sobrescribir ni borrar claves. La clave queda 0640 y el certificado público 0644 en `secrets/tls`0700. Confirmar que `TLS_KEY_GID` en `.env` y en la sesión coincide con el **GID numérico real** de `stat`, pues puede heredarse del directorio. Si difiere, adaptar ese parámetro antes de Compose, no ampliar permisos. Solo Nginx recibe la pareja; solo API recibe `app-db-password`.
+
+### 5. Arrancar solo BD, preparar rol y esquema, después el proyecto completo
+
+```bash
+docker compose config --quiet
+docker compose up -d --wait db
+uv run --locked --python /usr/bin/python3.12 python scripts/init_app_db.py
+docker compose exec -T db psql -X -U servicedesk_app -d servicedesk \
+  -v ON_ERROR_STOP=1 --single-transaction < schema.sql
+docker compose up -d --build
+docker compose ps
+```
+
+Detenerse si falla cualquier paso. Compose contiene `web` (Nginx), `api` (FastAPI) y una única `db` (PostgreSQL18 fijado por digest), con healthchecks y política `unless-stopped`; no hay segunda BD, perfil de pruebas ni servicios adicionales. En esta fase solo `db` arranca antes del bootstrap. `init_app_db.py` crea/conserva el secreto privado de aplicación, crea el rol por socket y **valida su contraseña desde el host Linux hacia la IP bridge privada** antes de conceder permisos. Ese acceso host→bridge requiere el Docker Engine Linux de esta receta, pero no publica5432. La aplicación usa después `db:5432` en la red Compose.
+
+El esquema se aplica como `servicedesk_app` por socket interno y en una sola transacción: no necesita contraseña en argumentos ni descubrir una IP para instalar tablas. `schema.sql` crea tablas y usuarios demo sin borrar filas. `CREATE TABLE IF NOT EXISTS` permite repetir la preparación, pero **no migra, convierte ni valida un esquema previo diferente**. No hay migraciones, upgrades/downgrades ni inicialización automática de tablas en cada arranque.
+
+### 6. Nombre, confianza TLS y verificación posterior
+
+Para acceso por nombre, configurar su resolución **en el cliente autorizado** hacia la IP real (entrada hosts o DNS acordado); usar la IP directamente es válido si figura en SAN. No reutilizar automáticamente la entrada `servicedesk.test` del LXC si debe seguir accesible. No se modifica DNS global desde esta receta.
+
+Transferir al cliente únicamente el certificado **público** `secrets/tls/servicedesk.crt`, por SSH verificado o por `http://IP_REAL_VM/servicedesk.crt`. Antes de confiar, comparar por un canal conocido la huella SHA256 del certificado codificado en **DER**, no el hash del texto PEM:
+
+```bash
+openssl x509 -in secrets/tls/servicedesk.crt -noout -fingerprint -sha256
+# Cálculo equivalente sobre DER (también en la copia pública del cliente):
+openssl x509 -in secrets/tls/servicedesk.crt -outform DER | openssl dgst -sha256
+curl --fail-with-body --cacert secrets/tls/servicedesk.crt \
+  --resolve "$VM_NAME:443:$VM_IP" "https://$VM_NAME/health"
+curl --fail-with-body --cacert secrets/tls/servicedesk.crt "https://$VM_IP/health"
+```
+
+Instalar la confianza del certificado en navegador/sistema cliente según su política y verificar nombre/SAN y caducidad; **nunca transferir la clave privada ni usar `-k` como aceptación**. HTTP80 solo exceptúa la descarga del certificado público; el resto redirige a HTTPS443. Comprobar además web/recursos, CRUD y comentario mediante navegador→Nginx→API→PostgreSQL con datos sintéticos identificables, persistencia por SQL independiente y ausencia de acceso externo a PostgreSQL desde un cliente autorizado al destino/puerto exactos. Registrar origen, fecha, SHA, procedimiento y resultado real en #57; un healthcheck verde no acredita esos recorridos. No hacer escaneos ni limpiar filas ajenas.
+
+El arranque automático debe demostrarse en la VM real con motor Docker y servicios sanos tras reboot **solo con autorización y ventana específicas**. Reiniciar API/web no equivale a ese ensayo. Reutilizar evidencia válida de #31 para #57 sin duplicar el reboot. Hasta entonces, reproducibilidad VM y recuperación completa permanecen pendientes.
 
 ### Usuario específico
 
@@ -221,16 +336,32 @@ H2.4 sigue pendiente de aceptación. Las pruebas de aceptación Parte 1 del obje
 
 La revisión humana está disponible en `https://servicedesk.test/`, servida por Docker Compose. Ya no hay un servidor SSH del agente que deba mantenerse activo. La resolución del nombre y la confianza del certificado se explican en la sección H4.2; no se ha verificado el despliegue en VM. La aprobación de H4.1 incluye web, selector, GET /api/users, Compose y usuarios de ejemplo. Su consolidación y SHA final quedan registrados en Project Viewer.
 
-## Ejecutar y actualizar con Docker Compose
+## Ejecutar y actualizar con Git y Docker Compose
 
-Después de la preparación inicial de BD, esquema y secretos descrita arriba:
+Después de la preparación inicial, operar desde la raíz del mismo clon en la VM confirmada (o en `/home/dev/ingSer` únicamente para desarrollo). Antes de actualizar, acordar los cambios aprobados, comprobar una copia de seguridad consistente y custodiada de datos/secretos y revisar el diff entrante, especialmente si cambia el esquema. Esta guía no crea backups programados ni autoriza restauraciones.
 
 ```bash
-cd /home/dev/ingSer
-# Reconstruye la API si cambió el código y deja los servicios en segundo plano.
+# Árbol limpio: no continuar si hay modificaciones o ficheros sin revisar.
+set -eu
+git status --short
+test -z "$(git status --porcelain)"
+test "$(git branch --show-current)" = master
+git fetch origin
+git log --oneline HEAD..origin/master
+git diff --stat HEAD..origin/master
+# Revisar contenido y contrastar el SHA destino con la aprobación en Project Viewer.
+# Si contiene cambios no aprobados, detenerse; no ejecutar pull ni despliegue.
+git pull --ff-only origin master
+git rev-parse HEAD
+docker compose config --quiet
+# Actualiza el proyecto COMPLETO; no limitarlo a api.
 docker compose up -d --build
 docker compose ps
 ```
+
+Son pasos con revisión humana intermedia, no un bloque a ejecutar a ciegas: detenerse ante errores, cambios locales, divergencia Git o SHA no aprobado. No usar reset/clean/stash automático para forzar árbol limpio ni merge/rebase/force-push para sortear `--ff-only`. Si el remoto avanza entre revisión y pull, cotejar el SHA final **antes** de Compose y detener el despliegue si ya no es el aprobado. No cambiar ruta de datos, nombre de proyecto ni secretos; no ejecutar `down -v`, borrar datos/secretos, rotar claves o repetir el bootstrap por una actualización ordinaria. Un cambio incompatible de esquema exige revisión específica: `schema.sql` no lo migra.
+
+Tras el arranque, comprobar health, HTTPS con confianza y nombre válidos, recursos web y recorrido funcional acordado; registrar SHA/evidencia en Project Viewer. Conservar datos previos y limpiar solo pruebas propias. Un build correcto no demuestra aceptación funcional ni arranque tras reboot.
 
 `web.depends_on.api` mantiene `condition: service_healthy` y añade `restart: true`: cuando una actualización explícita de Compose recrea la API con `docker compose up -d --build`, Compose reinicia también `web` para que Nginx vuelva a resolver `api:8000` y no conserve la IP anterior. No hace falta un comando adicional de reinicio: usar `docker compose up -d --build` para el proyecto completo, sin limitar la actualización solo al servicio `api`. Esta dependencia cubre las actualizaciones y reinicios explícitos gestionados por Compose; no propaga a `web` los reinicios automáticos de la API tras una caída en runtime.
 
@@ -325,3 +456,33 @@ Los datos PostgreSQL permanecen en el bind mount `data/dev/postgres` (o `DB_DATA
 Se verificaron configuración efectiva, identidades, rol SQL, permisos y distribución de secretos, puertos, persistencia, healthchecks, logs y política de reinicio. Peticiones HTTPS con validación de CA y nombre devolvieron 200 en `/health`, 404 en una ruta API sintética y 404 para `/servicedesk.key`. Las peticiones se correlacionaron con logs de web/API y se revisaron muestras reales de BD. Las huellas de las tres tablas y los IDs/horas de inicio de los contenedores no cambiaron; web/API/BD siguieron saludables. No hubo escrituras de negocio ni reinicios de servicios.
 
 Esta revisión no ejecutó la aceptación funcional completa #57, caídas/reinicios reales de #30 ni reinicio de máquina de #31. Esos ensayos requieren su autorización y evidencia propias; no se presentan como superados por inspeccionar la configuración. Los comandos de parada/arranque anteriores están documentados, no ensayados en esta entrega. Resultados y artefactos detallados en Project Viewer, objetivo #19.
+
+## Matriz progresiva de evidencias de Parte 1 (H4.4 / H4.P)
+
+Inventario para la **única entrega final conjunta de Partes 1 y 2** de H7.4 (#32), según decisión #130. No es memoria final ni paquete académico terminado; tampoco exige cerrar #57 para documentar lo disponible o comenzar la preparación autorizada de Parte 2. Las notas canónicas de Project Viewer conservan resultados y SHAs; los apartados históricos de este README describen su entorno y fecha, no una nueva ejecución. H2.4 conserva su aceptación pendiente.
+
+| Apartado / criterio | Evidencia disponible y alcance | Verificación actual #57 en LXC | VM y material final pendiente |
+| --- | --- | --- | --- |
+| Arquitectura y comunicaciones | Guía y H1/H4.1: cliente HTTPS → Nginx (web/proxy) → API → PostgreSQL; Compose/Dockerfile/configuración versionados. Web solo consume API; sin autenticación de aplicación. | Diseño reutilizable; no implica nueva medición de runtime. | Confirmar destino, recursos y comunicaciones reales; incorporar diagrama y explicación a documentación final. |
+| Modelo y cuenta técnica | `schema.sql`, modelos y H2/H3: users/incidents/comments, claves, UTC y `servicedesk_app` no administrador. SQL/ASGI históricos no prueban VM. | Reutilizar evidencia dentro de su alcance; no ejecutar suites por consolidar README. | Preparar esquema/secretos nuevos en VM y documentar identidad técnica efectiva sin credenciales. |
+| Crear, consultar, modificar y borrar incidencia; añadir comentario (guía p14) | Comprobaciones H3 y navegador H4.1 con SELECT independiente y limpieza selectiva; no aceptación integral actual. | **Verificado en LXC** (#57, nota #133): POST201, GET200, PUT200, comentario201 y DELETE204; GET posterior404. Incidencia/comentario propios retirados por la UI, SQL y huellas previas conservados. | Confirmar recorrido final y anexar resultados/capturas sanitizados sin datos privados. |
+| Integración Web → API → PostgreSQL (guía p14) | H4.1 documenta recorrido real en su entorno de entonces; H4.2/H4.3 acreditan entrada Compose HTTPS, no todos los flujos funcionales actuales. | **Verificado en LXC** (#133): operaciones desde la web real, API y SELECT independiente antes/después del reinicio. El navegador usó una excepción del origen; no se usa como prueba de confianza TLS. | Demostrar despliegue real y recorrido en VM; no sustituir por ASGI ni healthcheck. |
+| TLS, resolución y confianza | H4.2 aceptado: SAN nombre/IP del LXC, validación TLS, redirección y confianza Windows confirmada. Certificado público y clave privada diferenciados. | Validación actual con CA explícita y nombre/SAN en curl, sin -k (#133). La excepción del navegador solo permitió el recorrido funcional, no acredita confianza instalada en él. | Pareja VM local; cotejar GID/SAN/DER y validar confianza desde cliente. |
+| Seguridad, logs y persistencia | H4.3 aceptado (#19, nota #129): identidades reales, secretos por archivo, logs acotados/UTC, mounts, ausencia de privileged/socket y solo web publicada en LXC. No auditoría global del firewall ni rotación forzada. | Inspección reutilizada, sin nuevos ensayos implícitos. | Revalidar permisos/publicaciones y almacenamiento efectivo en VM; justificar 22/80/443. |
+| PostgreSQL inaccesible desde exterior (guía p14) | Compose y H4.3 muestran db sin puertos publicados; inspección no equivale a prueba externa. | **Verificado en LXC** (#133): conexión desde Hermes a 192.168.1.128:5432 rechazada, con HTTPS operativo en el mismo destino. Sin escaneo ni cambios de firewall. | Comprobación acotada al destino VM autorizado, distinguiendo cliente, interfaz y alcance. |
+| Reinicio API y recuperación (guía p14) | Política y comandos documentados en H4.3, sin ensayo en esa revisión. Compose reinicia web junto a API en operación explícita. | **Verificado en LXC** (#133): reinicio autorizado API/web, respuesta HTTPS200 posterior y recarga/SQL con datos conservados. BD sin reinicio; tres servicios healthy. | Corroborar recuperación en entorno de entrega; no confundir con reboot. |
+| Arranque automático tras reinicio VM (guía p14) | Docker habilitado en LXC y `unless-stopped` inspeccionado; no prueba de reboot. | No reiniciar LXC; reinicio API/web no cubre este criterio. | **Diferido al final**: el usuario desplegará entonces en su VM; registrar reboot/arranque con su permiso y ventana. Reutilizar evidencia válida de #31 en #57. |
+| Preparación/despliegue/actualización Git + Compose | Receta H4.4 contrastada con fuentes actuales, sin transportar recursos privados. No ejecutada en VM nueva. | Receta documental contrastada con las fuentes; resultados LXC de #57 registrados en #133. No se ha ejecutado la receta en una VM nueva. | Ejecutar receta en VM autorizada; registrar SHA, aplicación real, salud, límites y actualización sin pérdida. |
+| Documentación, código, configuraciones y audiovisuales | README y fuentes versionadas sirven de base; resultados/decisiones en Project Viewer. Se conservan contenidos de ambas partes (guía pp15–16 y pp31–33). | Recopilación progresiva, no entrega académica separada ni aceptación automática. | #32 reúne ambas partes, memorias/materiales reproducibles sin secretos y vídeos con límite de 5 minutos por parte; no se decide ahora un único PDF o vídeo ni se afirma grabación/entrega docente. |
+
+### Resultado actual de H4.P en desarrollo
+
+La nota #133 de Project Viewer registra el recorrido real del 2026-12-13 sobre el código de aplicación `ac6db35efe9cc9bd64ba3e8895905b83a2a59cc5`: creación, consulta, modificación, comentario y borrado desde la web de la incidencia propia #306 y comentario #41, con SELECT independiente. Tras el reinicio autorizado `docker compose restart --timeout 10 api`, Compose reinició también web; BD no se reinició ni recreó. API/web conservaron contenedor, imagen y mounts y cambiaron su hora de inicio. Se comprobaron edición y comentario conservados desde SQL y la web antes de borrar únicamente esos registros sintéticos; las huellas de las tres tablas volvieron exactamente al estado previo, sin restablecer secuencias.
+
+La primera respuesta HTTPS200 se observó a los 13.71 segundos desde iniciar el comando y los tres servicios estaban observados healthy a los 27.433 segundos. Estos tiempos incluyen la operación y la observación: **no son una medición exacta de la ventana de indisponibilidad**. PostgreSQL rechazó conexión directa a 192.168.1.128:5432 desde Hermes, fuera del LXC de desarrollo; no demuestra todavía la exposición de una VM distinta.
+
+El navegador de automatización rechazó inicialmente el autofirmado por autoridad no confiable. El recorrido funcional utilizó una excepción solo para el origen propio en ese perfil, sin desactivar globalmente la validación; se cerró la pestaña utilizada, pero no se afirma que haya expirado la excepción del perfil. **Esa excepción no es evidencia de aceptación TLS.** La cadena y el nombre/SAN se validaron por separado con curl, CA explícita y sin `-k`; la confianza Windows confirmada por el usuario es evidencia diferente. No se afirma confianza instalada en el navegador automatizado.
+
+El usuario acepta los resultados de H4.P en LXC y la documentación de H4.4. H4.P conserva pendientes los criterios de despliegue, exposición y reboot/arranque automático en VM: **el usuario realizará el despliegue al terminar todo el proyecto**, sin que ello bloquee el desarrollo de la Parte 2 ni el cierre documental de H4.4. No se presentan esos criterios como superados ni se autoriza al agente a desplegar/reiniciar la VM. Las evidencias de la instalación final se incorporarán sin duplicar el ensayo de #31. No se crea una entrega académica separada de Parte 1.
+
+Al actualizar la matriz, distinguir **documentado**, **verificado en LXC**, **verificado en VM** y **pendiente**, con fecha, SHA probado, origen, procedimiento, resultado y referencia concreta de evidencia. No rellenar resultados por inferencia ni marcar objetivos `done` sin aceptación. Los ensayos de Parte 2 permanecen en sus propios objetivos; no se añaden monitorización, backups programados, servicios de pruebas ni requisitos TDD en H4.4.

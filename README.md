@@ -675,3 +675,55 @@ Las reglas se han comprobado con entradas sintéticas aisladas de `promtool`: co
 El usuario autorizó una única parada breve de API. Ensayo ejecutado el 14 de diciembre de 2026, 00:37:55–00:40:28 UTC: se detuvo solo API, Prometheus pasó por pending/firing, Alertmanager recibió ServiceDeskAPIDown y el usuario confirmó ALERTA en Telegram. Se arrancó el mismo contenedor, volvió a healthy, la regla quedó inactiva y se observó el segundo envío de recuperación. Tiempo desde iniciar la parada hasta finalizar la orden de arranque: 89.27s; dos envíos Telegram y cero fallos según contadores del receptor. Los seis servicios terminaron healthy, HTTPS200, y los contenedores noAPI junto con hashes/conteos de datos de BD permanecieron intactos. No se inyectaron alertas directamente ni se modificaron umbrales. El usuario confirmó RECUPERADA y aceptó la entrega. Para repetir el ensayo, obtener una nueva autorización específica. Sin permiso no detener API/BD, cargar CPU, generar errores de negocio ni reiniciar la VM. El objetivo H5.4 permanece en curso hasta completar y aceptar esa evidencia. La ausencia actual de alertas activas es un estado observado, no una prueba de entrega. No se ejecutan escenarios opcionales de disco/BD ni carga de fases posteriores por rutina.
 
 El bot no incluye respuestas automáticas al comando `/start`: la integración solo envía notificaciones. Para una instalación nueva, crear un bot propio en BotFather, iniciarlo y preparar ambos archivos privados antes del `up`; no clonar ni publicar los secretos de desarrollo.
+
+
+## Evaluación de Jobs y política de copias (H6.1, aceptado)
+
+### Resultado real de la evaluación
+
+Se evaluó primero la capacidad nativa, sin instalar otro programador ni modificar el daemon. En el LXC se comprobaron Compose5.8.1, DockerEngine29.10.1/API1.57 y endpointlocal `unix:///var/run/docker.sock`. La documentación oficial exige Compose≥5.8 y Engine≥29.10 **con la extensión Jobs habilitada**; la versión por sí sola no prueba esa última condición.[J1][J2]
+
+El parser local acepta `jobs` y los triggers manual/programado. En un proyecto temporal UUID, sin BD/secretos/puertos ni datos del servicio y con imagen ya disponible, se observó:
+
+| Comprobación | Resultado real | Alcance |
+| --- | --- | --- |
+| `compose config --quiet` con job manual y programado | Ambos retorno0 | Acredita sintaxis, no ejecución nativa. |
+| Registro de job programado con `up --no-start` | Retorno1: extensión Jobs del Engine no habilitada | No se registró horario. Se usó un trigger anual futuro para evitar ejecuciones accidentales si el registro hubiera sido aceptado. |
+| Job manual de éxito | Retorno0 y salida esperada | Compose advirtió que lo ejecutaba como servicio efímero alternativo; no ejecución nativa ni historialJobs. |
+| Job manual con error deliberado | Retorno7 y salida esperada | El error se propaga al cliente en el modo alternativo; no prueba historial nativo. |
+| Horario, solapamiento e historial/retención nativos | No ejercitados | Bloqueados por la extensión deshabilitada; no se atribuyen a las ejecuciones manuales. |
+| Limpieza y preservación | Contenedores/redes propios retirados; seis servicios existentes con iguales IDs/StartedAt/mounts y healthy | Sin reinicios, escrituras de negocio, instalaciones ni cambios de configuración del daemon o de los servicios existentes; los recursos temporales propios se crearon y retiraron. |
+
+No existe un comando independiente `docker compose jobs`; los jobs se declaran en YAML y se invocan con `run`/`up`. La ausencia de ese comando en la ayuda **no** es la razón del descarte. Tampoco se confunden con los modos job de Swarm.[J1]
+
+La capacidad nativa documentada incluye horarioUTC/zona, política de solapamiento programado y registros de ejecución; no proporciona por sí sola rotación/validación de archivos `pg_dump`. Los disparos programados tampoco arrancan/esperan automáticamente sus servicios dependientes.[J1][J3] Habilitar la extensión requiere cambiar configuración del daemon y reiniciarlo, afectando potencialmente otros proyectos del LXC; Jobs además sigue siendo experimental.[J2] **No se ha hecho ni se solicita como requisito para completar esta guía.**
+
+### Alternativa acordada, todavía no implementada ni activada
+
+Para evitar cambios en el Docker compartido y mantener el despliegue autocontenido, se acuerda **un único contenedor de copias con cron y `pg_dump`**, integrado en Compose, sin Docker.sock, otro PostgreSQL, timerssystemd, cron del host ni dependencia de Hermes/NAS. El usuario ha aceptado esta alternativa; su implementación corresponde a H6.2 y no queda activada por aceptar H6.1. No introducirlo silenciosamente por el fallo de Jobs.
+
+La exclusión mutua, errores y retención deben resolverse explícitamente en el proceso de copias: una sola ejecución sobre el destino, archivo parcial hasta terminar, errores registrados y rotación solo después de disponer de una nueva copia completa/verificada. Un fallo no debe borrar la última copia recuperable. La tarea no se habilita automáticamente por hacer `up` mientras falte validar restauración y aprobar la activación.
+
+### Política acordada
+
+| Aspecto | Acuerdo | Límites y verificación |
+| --- | --- | --- |
+| Qué | Backup lógico completo de `servicedesk` con `pg_dump` formato custom y rol existente `servicedesk_app` | No copiar en caliente el directorio de datos; no crear cuentas técnicas extra ni incluir secretos/Grafana/Prometheus en el dump de BD. Configuración de aplicación se conserva en Git y secretos se preparan separadamente. |
+| Cuándo | Diario a las **03:00UTC** | Hora fija sin cambio estacional; no hay horario activado todavía. |
+| Dónde | `./backups/postgres/`, fuera del directorio de datos PostgreSQL, parametrizable para la VM | Archivos privados0600/directorio0700, excluidosGit/imagen. Separación de directorio no es separación de disco/host: no cubre pérdida total del LXC ni del almacenamiento compartido. |
+| Retención | **7 copias completas verificadas** de esta tarea | Las parciales/fallidas no cuentan. No borrar otras copias manuales ni archivos ajenos; aplicar rotación solo después de validar la nueva. |
+| Verificación | Comprobar éxito `pg_dump`, contenido/lectura del archivo completo y prueba controlada de restauración con datos recuperados visibles por API | Existencia/hash o un índice `pg_restore --list` por sí solos no demuestran recuperación. El procedimiento concreto se implementa en H6.2 y la restauración se verifica en su objetivo, antes de autorizar horario. |
+| RPO objetivo | **24h** | Objetivo, no resultado medido. Un backup fallido puede incumplirlo; la mera programación diaria no garantiza este RPO. |
+| RTO objetivo | **30min** | Objetivo a medir en el ensayo de restauración, no promesa demostrada ahora. |
+
+El espacio compartido observado al evaluar fue aproximadamente1.87GB libres: no garantiza capacidad futura para siete copias crecientes. Comprobar espacio antes de escribir y fallar conservando copias previas si no es suficiente; no limpiar imágenes, datos o copias ajenas automáticamente. No se ha generado aquí un backup nuevo ni se ha probado una restauración.
+
+La restauración futura debe respetar el único servicio `db`, aislar solo datos sintéticos acordados y no sobrescribir la base de trabajo; cualquier borrado o simulación de pérdida requiere alcance/autorización específicos. No hay permiso para otro stack PostgreSQL ni para reiniciar la VM por esta política.
+
+### Estado y siguiente paso
+
+Evaluación acotada realizada; la planificación nativa no está disponible en este Engine con su configuración actual. El usuario ha aceptado el contenedor programador y la política anterior. La implementación de H6.2 permanece pendiente de iniciar. **No hay copias automáticas habilitadas**, ni se inicia H6.2 o un ensayo de restauración por entregar esta propuesta. Fuentes, comandos, retornos y límites resumidos en Project Viewer; los probes auxiliares quedan fuera del repositorio.
+
+[J1] Docker Docs, Run jobs in Compose: https://docs.docker.com/compose/how-tos/jobs/
+[J2] Docker Docs, Manage jobs in Docker Engine: https://docs.docker.com/engine/daemon/jobs/
+[J3] Docker Docs, Jobs reference: https://docs.docker.com/reference/compose-file/jobs/

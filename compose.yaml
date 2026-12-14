@@ -84,6 +84,9 @@ services:
       grafana:
         condition: service_started
         restart: true
+      alertmanager:
+        condition: service_started
+        restart: true
     healthcheck:
       test:
       - CMD
@@ -121,6 +124,7 @@ services:
     volumes:
     - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     - ${PROMETHEUS_DATA_DIR:-./data/dev/prometheus}:/prometheus
+    - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
     healthcheck:
       test:
       - CMD
@@ -178,6 +182,42 @@ services:
       options:
         max-size: 5m
         max-file: '2'
+  alertmanager:
+    image: quay.io/prometheus/alertmanager:v0.35.1@sha256:03d4e362b9948eee910802ddac55f9175b320862a2de1fdef5206c3213875a09
+    user: 1000:1000
+    restart: unless-stopped
+    read_only: true
+    mem_limit: 128m
+    command:
+    - --config.file=/etc/alertmanager/alertmanager.yml
+    - --storage.path=/alertmanager
+    - --cluster.listen-address=
+    - --web.external-url=https://servicedesk.test/alertmanager/
+    - --web.route-prefix=/
+    volumes:
+    - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    - ${ALERTMANAGER_DATA_DIR:-./data/dev/alertmanager}:/alertmanager
+    healthcheck:
+      test:
+      - CMD
+      - /bin/busybox
+      - wget
+      - -q
+      - -O
+      - /dev/null
+      - http://127.0.0.1:9093/-/ready
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: '2'
+    secrets:
+    - telegram-bot-token
+    - telegram-chat-id
 secrets:
   db-password:
     file: ./secrets/db-dev-password
@@ -189,3 +229,7 @@ secrets:
     file: ./secrets/tls/servicedesk.key
   grafana-admin-password:
     file: ./secrets/grafana-admin-password
+  telegram-bot-token:
+    file: ./secrets/telegram-bot-token
+  telegram-chat-id:
+    file: ./secrets/telegram-chat-id

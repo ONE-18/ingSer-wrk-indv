@@ -625,3 +625,53 @@ La generación del secreto es **solo la primera vez**: si ya existe, conservarlo
 Grafana y sus paneles quedan disponibles para revisión humana **antes de aprobar o crear commits**. H5.2 tampoco se da por aceptado por continuar esta fase. Alertmanager, reglas de alerta, receptores y pruebas de notificaciones corresponden a H5.4 y no se activan en este objetivo.
 
 En la primera instalación, Grafana puede tardar varios minutos en inicializar su SQLite interno: se permite hasta900s en esta receta. La web depende solo de que su contenedor se haya iniciado, **no** de que Grafana esté healthy; conserva la dependencia de API saludable. Mientras Grafana inicializa, ServiceDesk debe responder y `/grafana/` puede devolver502 temporal. En actualizaciones con datos ya inicializados no se repite ese bootstrap. No reiniciar ni borrar los datos de Grafana por un timeout de la primera inicialización.
+
+
+## Alertas y notificaciones (H5.4, aceptado)
+
+### Reglas mínimas
+
+Prometheus evalúa `monitoring/alerts.yml` cada15s y envía alertas a Alertmanager interno. No se añaden Blackbox, Node Exporter ni alertas opcionales. Se utiliza únicamente el bot dedicado de Telegram, sin proceso o contenedor adicional:
+
+| Nombre | Condición | Duración | Severidad | Motivo y límites |
+| --- | --- | --- | --- | --- |
+| `ServiceDeskAPIDown` | `up{job="servicedesk-api"} == 0` | 1min | critical | Detecta fallo sostenido del scrape API, no demuestra que PostgreSQL esté caído. Ausencia de target/muestras es desconocido, no un cero inventado. |
+| `ServiceDeskHighCPU` | tasa CPU5min / cpuset visible >90%, con API accesible | 5min | warning | Umbral inicial de saturación sostenida; es CPU del cgroup compartido respecto a cpuset visible, no consumo exclusivo de API ni límites de ancestros. La ventana5min necesita muestras antes de estabilizarse. |
+| `ServiceDeskHighHTTPErrorRate` | 5xx/respuestas de `/api/` >5%, con tráfico ≥0.1RPS y API accesible | 5min | warning | Evita avisos por muestras aisladas; Los 4xx no cuentan en el numerador de errores, pero sí entre las respuestas del denominador y en el mínimo de tráfico; las sondas quedan fuera del selector `/api/`. Sin tráfico o sin datos no se inventa una tasa. |
+
+Cada regla incorpora nombre, descripción, condición, duración y severidad. Son umbrales iniciales justificados, no resultado de una calibración mediante carga ni ensayos de CPU o errores HTTP. El ensayo real de indisponibilidad API sí fue autorizado y ejecutado, como se documenta más abajo.
+
+### Interfaz y límites actuales
+
+Abrir **https://servicedesk.test/alertmanager/**. El proxy permite lectura GET/HEAD; bloquea POST/DELETE y otros métodos, por lo que no se pueden crear silencios ni modificar alertas a través de esta vista. No es autenticación: quien acceda a la web existente puede consultar las alertas. Alertmanager9093 no se publica en el host, y sus enlaces de acceso no sustituyen autorización para realizar cambios.
+
+**Telegram está configurado mediante un bot dedicado a ServiceDesk.** La ruta `servicedesk-telegram` lee el token y el ID del chat desde secretos Compose (`secrets/telegram-bot-token` y `secrets/telegram-chat-id`, privados0600 y excluidos de Git), sin sus valores en YAML. `send_resolved: true` habilita los avisos de recuperación. La configuración activa se ha leído de vuelta. El ensayo autorizado de parada API demostró firing en Prometheus, recepción en Alertmanager y dos envíos Telegram sin errores; el usuario confirmó recibir ALERTA. El usuario confirmó también la recepción de RECUPERADA y aprobó la publicación. Ver una alerta en Alertmanager no demuestra entrega al receptor ni completa la fase8 de la guía. No se reutilizan cuentas, SMTP, bots, webhooks ni credenciales de Hermes. La validación de configuración y un `/start` recibido por el bot no prueban entrega de alertas: la cadena se comprueba observando la evaluación, los envíos y la recuperación del ensayo, distinguiendo aceptación del proveedor y confirmación humana.
+
+Agrupación por nombre/severidad, espera inicial15s, cambios de grupo1min y repetición4h. El directorio `ALERTMANAGER_DATA_DIR` persiste deduplicación/silencios sin introducir otra BD de negocio. Prepararlo la primera vez, UID/GID1000:
+
+```sh
+install -d -m 0700 data/dev/alertmanager
+docker compose config --quiet
+docker compose up -d --wait --wait-timeout 120 alertmanager prometheus web
+```
+
+Con cambios posteriores en archivos bind de configuración, un `up` puede conservar un proceso con su configuración anterior. Recrear únicamente los servicios cuya configuración cambió, conservando los directorios de datos; por ejemplo:
+
+```sh
+docker compose up -d --no-deps --force-recreate --wait --wait-timeout 120 prometheus web
+```
+
+Validación focalizada de configuración:
+
+```sh
+docker compose run --rm --no-deps --entrypoint /bin/promtool prometheus check config /etc/prometheus/prometheus.yml
+docker compose run --rm --no-deps --entrypoint /bin/amtool alertmanager check-config /etc/alertmanager/alertmanager.yml
+```
+
+Las reglas se han comprobado con entradas sintéticas aisladas de `promtool`: condiciones sostenidas, espera, recuperación API y ausencia de muestras. Eso **no** es un fallo real ni una notificación entregada; no se inyectaron esas series en Prometheus del proyecto. Las pruebas auxiliares permanecen fuera del repositorio.
+
+### Ensayo controlado y evidencia
+
+El usuario autorizó una única parada breve de API. Ensayo ejecutado el 14 de diciembre de 2026, 00:37:55–00:40:28 UTC: se detuvo solo API, Prometheus pasó por pending/firing, Alertmanager recibió ServiceDeskAPIDown y el usuario confirmó ALERTA en Telegram. Se arrancó el mismo contenedor, volvió a healthy, la regla quedó inactiva y se observó el segundo envío de recuperación. Tiempo desde iniciar la parada hasta finalizar la orden de arranque: 89.27s; dos envíos Telegram y cero fallos según contadores del receptor. Los seis servicios terminaron healthy, HTTPS200, y los contenedores noAPI junto con hashes/conteos de datos de BD permanecieron intactos. No se inyectaron alertas directamente ni se modificaron umbrales. El usuario confirmó RECUPERADA y aceptó la entrega. Para repetir el ensayo, obtener una nueva autorización específica. Sin permiso no detener API/BD, cargar CPU, generar errores de negocio ni reiniciar la VM. El objetivo H5.4 permanece en curso hasta completar y aceptar esa evidencia. La ausencia actual de alertas activas es un estado observado, no una prueba de entrega. No se ejecutan escenarios opcionales de disco/BD ni carga de fases posteriores por rutina.
+
+El bot no incluye respuestas automáticas al comando `/start`: la integración solo envía notificaciones. Para una instalación nueva, crear un bot propio en BotFather, iniciarlo y preparar ambos archivos privados antes del `up`; no clonar ni publicar los secretos de desarrollo.

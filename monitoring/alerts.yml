@@ -1,0 +1,40 @@
+groups:
+- name: servicedesk
+  interval: 15s
+  rules:
+  - alert: ServiceDeskAPIDown
+    expr: up{job="servicedesk-api"} == 0
+    for: 1m
+    labels:
+      severity: critical
+      service: servicedesk
+    annotations:
+      summary: API ServiceDesk no accesible al scrape
+      description: Prometheus no puede recopilar /metrics durante al menos 1 minuto.
+        No prueba por sí solo que PostgreSQL esté caído.
+  - alert: ServiceDeskHighCPU
+    expr: ((rate(servicedesk_system_cpu_usage_seconds_total{job="servicedesk-api"}[5m])
+      / servicedesk_system_cpu_cpuset_cores{job="servicedesk-api"}) > 0.90) and on(job,
+      instance) (up{job="servicedesk-api"} == 1)
+    for: 5m
+    labels:
+      severity: warning
+      service: servicedesk
+    annotations:
+      summary: CPU sostenida superior al 90 % del cpuset visible
+      description: Tasa CPU del cgroup raíz visible / tamaño cpuset supera 90 % durante
+        5 minutos. Recursos compartidos del entorno, no uso exclusivo de API ni cuota
+        efectiva de ancestros.
+  - alert: ServiceDeskHighHTTPErrorRate
+    expr: ((sum(rate(servicedesk_http_requests_total{job="servicedesk-api",route=~"/api/.*",status=~"5.."}[5m]))
+      / sum(rate(servicedesk_http_requests_total{job="servicedesk-api",route=~"/api/.*"}[5m])))
+      > 0.05) and (sum(rate(servicedesk_http_requests_total{job="servicedesk-api",route=~"/api/.*"}[5m]))
+      >= 0.1) and on() (max(up{job="servicedesk-api"}) == 1)
+    for: 5m
+    labels:
+      severity: warning
+      service: servicedesk
+    annotations:
+      summary: Más del 5 % de respuestas API son 5xx
+      description: 5xx / respuestas en rutas /api/ supera 5 % durante 5 minutos con
+        al menos 0.1 respuestas/s. 4xx y sondas excluidos; sin tráfico no se dispara.

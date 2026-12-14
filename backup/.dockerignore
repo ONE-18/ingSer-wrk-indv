@@ -1,0 +1,5 @@
+*
+!Dockerfile
+!backup.sh
+!entrypoint.sh
+!crontab

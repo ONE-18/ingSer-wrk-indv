@@ -218,6 +218,54 @@ services:
     secrets:
     - telegram-bot-token
     - telegram-chat-id
+  backup:
+    build:
+      context: ./backup
+    restart: unless-stopped
+    user: 1000:1000
+    read_only: true
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    mem_limit: 128m
+    tmpfs:
+    - /tmp:rw,noexec,nosuid,size=16m
+    - /var/lib/postgresql:ro,noexec,nosuid,size=64k
+    environment:
+      TZ: UTC
+      PGHOST: db
+      PGPORT: '5432'
+      PGDATABASE: servicedesk
+      PGUSER: servicedesk_app
+      PGCONNECT_TIMEOUT: '5'
+      DB_PASSWORD_FILE: /run/secrets/app-db-password
+      BACKUP_DIR: /backups
+      BACKUP_KEEP: '7'
+      BACKUP_MIN_FREE_MB: ${BACKUP_MIN_FREE_MB:-128}
+      BACKUP_SCHEDULE_ENABLED: ${BACKUP_SCHEDULE_ENABLED:-false}
+    secrets:
+    - app-db-password
+    volumes:
+    - ${BACKUP_DATA_DIR:-./backups/postgres}:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+      - CMD
+      - bash
+      - -c
+      - test -x /usr/local/bin/servicedesk-backup && test -r /etc/backup/crontab &&
+        test -w /backups
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: '2'
 secrets:
   db-password:
     file: ./secrets/db-dev-password

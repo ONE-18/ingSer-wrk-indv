@@ -727,3 +727,58 @@ Evaluación acotada realizada; la planificación nativa no está disponible en e
 [J1] Docker Docs, Run jobs in Compose: https://docs.docker.com/compose/how-tos/jobs/
 [J2] Docker Docs, Manage jobs in Docker Engine: https://docs.docker.com/engine/daemon/jobs/
 [J3] Docker Docs, Jobs reference: https://docs.docker.com/reference/compose-file/jobs/
+
+
+## Copias PostgreSQL verificables (H6.2, aceptado)
+
+### Contenedor y puesta en marcha
+
+El servicio `backup` reutiliza el cliente PostgreSQL18.7 de la misma imagen fijada que `db`; **no arranca otro servidor PostgreSQL**. Añade Supercronic0.2.52 (cron para contenedores), descargado desde su proyecto oficial con SHA256 fijado. Funciona como UID/GID1000, sin puertos, Docker.sock, privilegios o cuentas técnicas nuevas. El contexto `backup/` solo contiene los scripts y configuración públicos, sin enviar datos/secretos al build. La variante actual se ha comprobado en Linuxamd64 y rechaza otra arquitectura en lugar de ejecutar un binario incompatible.
+
+El único almacenamiento persistente del servicio es `BACKUP_DATA_DIR`, por defecto `./backups/postgres`. Solo recibe el secreto existente de aplicación. `/tmp` es temporal para credenciales/TOC; un tmpfs vacío de solo lectura cubre el punto de volumen heredado de la imagenPostgreSQL, evitando otro volumen persistente anónimo. No contiene una segunda BD. Los montajes de los seis servicios anteriores permanecen intactos.
+
+Preparar la ruta privada con propietario UID/GID1000, conservar los secretos ya inicializados y seguir la receta general de instalación. Para esta incorporación:
+
+```sh
+install -d -m 0700 backups/postgres
+docker compose config --quiet
+docker compose build backup
+docker compose up -d --no-deps --wait --wait-timeout 60 backup
+```
+
+La BD debe estar previamente operativa. **`BACKUP_SCHEDULE_ENABLED=false` es el valor predeterminado y el desplegado.** En ese estado el contenedor solo espera (`sleep infinity`), sin cron ni copia inmediata. No cambiarlo a `true` hasta completar H6.3 y autorizar explícitamente la activación. La entrada cron ya preparada es `0 3 * * *` en UTC; no es una tarea programada activa.
+
+### Ejecutar y comprobar una copia manual
+
+```sh
+docker compose exec -T backup /usr/local/bin/servicedesk-backup
+docker compose exec -T backup bash -c 'cd /backups && sha256sum -c servicedesk-*.dump.sha256'
+docker compose exec -T backup cat /backups/backup.log
+```
+
+Cada ejecución usa el rol existente `servicedesk_app` y una credencial temporal PGPASSFILE0600, no una contraseña en argumentos, Git o variables Docker inspeccionables. El secreto nunca se imprime; el archivo temporal se elimina al salir. No cambia roles ni datos. El registro privado contiene UTC, etapa, salida y nombre de archivo, no SQL ni errores de driver que puedan revelar contenido. La ejecución manual muestra ese resultado en su terminal y en `backup.log`; la futura ejecución por cron además lo emitirá al log del contenedor.
+
+Los archivos completos se llaman `servicedesk-FECHAUTC-NONCE.dump`, con sidecar `.dump.sha256`; ambos privados0600 y directorio0700, excluidosGit/imagen. La validación no termina en el hash:
+
+1. `pg_dump` custom debe finalizar correctamente, sin pedir contraseña y con tiempos acotados.
+2. El TOC debe contener las tablas de datos `public.users`, `public.incidents` y `public.comments`, con el propietario esperado.
+3. `pg_restore --exit-on-error --file=/dev/null` debe leer el archivo completo **sin conectar ni restaurar en una BD**.
+4. Solo después se publican el dump y su sidecar, sin sobrescribir nombres preexistentes.
+
+Esto demuestra lectura/integridad del archivo, **no restauración funcional ni cumplimiento de RPO/RTO**. Recuperar los datos y comprobarlos mediante API corresponde a H6.3; no se ha hecho sobre la base de trabajo.
+
+### Retención, bloqueo y fallos
+
+`flock` evita solapamientos de ejecuciones manuales y cron sobre el destino; ocupado devuelve75 sin crear otra copia. `BACKUP_KEEP=7` conserva siete pares completos reconocidos y con hash correcto. La rotación se ejecuta solo tras una nueva copia validada, manteniendo siempre esta última incluso si cambia el reloj. Nunca elimina archivos manuales, huérfanos, corruptos, enlaces o nombres fuera de su patrón; por ello puede haber archivos conservados adicionales que no cuentan como las siete copias verificadas.
+
+Los fallos registran etapa/código y devuelven salida no cero. Solo se limpian los temporales de esa ejecución; no se rota ni borra una copia previa por fallar el dump o su verificación. `BACKUP_MIN_FREE_MB=128` exige esa reserva antes de comenzar; **no es una cuota dura ni garantiza capacidad para crecimiento futuro**. Las copias locales siguen sin cubrir pérdida del LXC/filesystem y no autorizan limpiar otros datos o imágenes.
+
+### Evidencia alcanzada y límites
+
+- Build y parser real de Supercronic correctos, sin ejecutar el horario. Se corrigieron los permisos de recorrido del directorio de crontab durante el build; no se necesitan privilegios de root al ejecutar.
+- Copia real conservada de8822bytes con sidecar coincidente, TOC esperado y lectura íntegra correcta; el hash del script dentro de la imagen coincide con la fuente.
+- Retención probada en directorio temporal propio con ocho duplicados explícitos de ese archivo y una nueva copia real: quedaron siete pares reconocidos y se conservaron el archivo ajeno al patrón, el enlace y el corrupto. Los duplicados son fixtures, no ocho backups independientes. Se retiró únicamente ese directorio de prueba.
+- Un fallo de conexión local provocado solo en el contenedor de prueba devolvió error y conservó todos sus archivos previos; no se detuvo PostgreSQL ni se alteraron sus datos. Los checks focalizados del core con fixtures permanecen fuera del repositorio.
+- Siete servicios healthy, seis anteriores sin recreación/reinicio o cambios de montajes; hashes/conteos de datos de BD y copias manuales previas conservados. Solo web mantiene puertos publicados y HTTPS de aplicación/monitores sigue operativo.
+
+La aceptación de esta implementación **no activa el horario**. Sin restauración verificada y autorización posterior no hay backup automático operativo ni RPO/RTO medidos. Procedimientos, hashes y resultados están registrados en Project Viewer; los archivos de evidencia local no viajan en el clon.

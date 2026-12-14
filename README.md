@@ -782,3 +782,74 @@ Los fallos registran etapa/código y devuelven salida no cero. Solo se limpian l
 - Siete servicios healthy, seis anteriores sin recreación/reinicio o cambios de montajes; hashes/conteos de datos de BD y copias manuales previas conservados. Solo web mantiene puertos publicados y HTTPS de aplicación/monitores sigue operativo.
 
 La aceptación de esta implementación **no activa el horario**. Sin restauración verificada y autorización posterior no hay backup automático operativo ni RPO/RTO medidos. Procedimientos, hashes y resultados están registrados en Project Viewer; los archivos de evidencia local no viajan en el clon.
+
+
+## Recuperación aislada (H6.3, aceptado)
+
+### Alcance y protección del destino
+
+El ensayo requiere autorización específica para la base temporal, su pérdida simulada y su limpieza. Se mantiene **un solo contenedor/servidor `db`**; excepcionalmente se crea una **segunda base lógica temporal** `h63_<UUID hexadecimal>`, con propietario `servicedesk_app`. No se añade instancia/stack, rol, puerto ni servidor HTTP. La base original `servicedesk`, sus secuencias, la API pública y los montajes existentes no se modifican. El permiso de este ensayo no autoriza restaurar sobre la base de trabajo, detener servicios ni repetir automáticamente pérdidas o recuperaciones.
+
+`backup/restore.sh` se envía por stdin a Bash en el contenedor existente de copias, que ya dispone del cliente PostgreSQL. Es una operación manual breve, no otro servidor o proceso permanente; no requiere construir/recrear servicios ni instalar el guion en su imagen. Restaura únicamente ese tipo de destino temporal. Antes de ejecutar la restauración exige:
+
+- Tres argumentos explícitos: archivo custom absoluto dentro de `/backups/`, nombre temporal y confirmación idéntica del nombre. Rechaza `servicedesk`, bases del sistema y nombres mal formados antes de leer el secreto o conectar.
+- Archivo y sidecar privados, regulares, sin enlaces y con checksum canónico coincidente; lectura completa del archivo. Utilizar solo copias propias de confianza, no archivos de terceros: el hash comprueba integridad, no procedencia.
+- Bloqueo compartido con el proceso de copias; conexión con `servicedesk_app`, nunca con administrador. El propietario del destino debe ser ese mismo rol y su comentario debe coincidir con `h63-recovery:<UUID>`.
+- Restauración de esquema/datos en una transacción con limpieza solo de los objetos de ese destino; no usa `--create`, no crea/elimina bases ni habilita cron. Credencial temporal privada y errores por etapa sin mostrar SQL, datos o secretos.
+
+### Procedimiento paso a paso
+
+1. Obtener permiso, comprobar espacio, conservar los IDs/montajes de servicios y huellas/conteos/secuencias de `servicedesk`. Mantener `BACKUP_SCHEDULE_ENABLED=false`. Guardar la evidencia fuera del árbol versionado y conservar la copia original privada.
+2. Generar un UUID nuevo. Crear **solo esa base temporal**, como administrador del PostgreSQL existente, con propietario de aplicación y marcador. La administración se limita a crear/eliminar el destino; dump, restore y API usan el rol noadministrador:
+
+   ```sh
+   NONCE="$(python3 -c 'import uuid; print(uuid.uuid4().hex)')"
+   TARGET="h63_$NONCE"
+   DB_CONTAINER=ingser-db-1
+   BACKUP_CONTAINER=ingser-backup-1
+   docker exec -i "$DB_CONTAINER" psql -X -U postgres -d postgres \
+     -v ON_ERROR_STOP=1 -v target="$TARGET" -v marker="h63-recovery:$NONCE" <<'SQL'
+   CREATE DATABASE :"target" OWNER servicedesk_app TEMPLATE template0;
+   COMMENT ON DATABASE :"target" IS :'marker';
+   SQL
+   ```
+
+3. Escoger una copia H6.2 reconocida con su sidecar, no un archivo arbitrario. Usar nombres/IDs comprobados de los contenedores del proyecto (adaptarlos si cambia el nombre Compose). Restaurarla sin actualizar servicios, en el destino explícito:
+
+   ```sh
+   ARCHIVE='/backups/REEMPLAZAR-POR-COPIA-VERIFICADA.dump'
+   docker exec -i "$BACKUP_CONTAINER" bash -s -- \
+     "$ARCHIVE" "$TARGET" "$TARGET" < backup/restore.sh
+   ```
+
+   La orden falla si sigue el marcador de ejemplo, no existe el destino/marcador o alguna guarda no se cumple. No cambiar `PGDATABASE` del servicio ni usar `servicedesk-backup` para otra base: ese guion conserva su protección de origen `servicedesk`.
+4. En un **proceso de comprobación separado**, configurar `DB_NAME=$TARGET`, IP privada actual del `db` existente y secreto local de aplicación; no editar Compose ni el entorno de la API desplegada. Antes de escribir, comprobar `current_database()`, rol efectivo y URL del motor contra el nombre temporal. Usar la aplicación FastAPI real con `httpx.ASGITransport`, sin servidor nuevo: `/health`, `GET /api/users`, `POST /api/incidents` con identificador UUID y `POST /api/incidents/{id}/comments`.
+5. Crear un dump custom **de la base temporal**, con `pg_dump`, rol existente y PGPASSFILE privado; guardarlo exactamente como `/backups/$TARGET/synthetic.dump`, dentro de su subdirectorio propio0700, con sidecar `/backups/$TARGET/synthetic.dump.sha256` canónico (`SHA256`, dos espacios, `synthetic.dump` y un LF final). El guion no acepta otros nombres o subdirectorios para la copia sintética. Registrar huellas/conteos de sus tablas y secuencias. Esta copia del ensayo no sustituye ni rota la copia H6.2.
+6. Simular pérdida eliminando **solo la incidencia UUID en el destino temporal** mediante `DELETE /api/incidents/{id}`. Comprobar204 y consulta404. Cerrar conexiones del motor de comprobación; restaurar la copia del ensayo con la misma orden protegida apuntando a `$TARGET`. Comparar todas las huellas/conteos/secuencias y consultar por API la incidencia y sus comentarios, incluidos IDs, contenido y fechas originales.
+7. Cerrar las conexiones de prueba y, comprobando nombre UUID, propietario y marcador de esa ejecución, eliminar **solo su base temporal** con la conexión administrativa a `postgres`; no usar `DROP ... FORCE` ni terminar conexiones de otras bases. Retirar solo su subdirectorio de copias de prueba en `finally`. Comparar datos/secuencias originales, catálogo de bases y servicios con el inicio. Conservar archivo y sidecar H6.2. Un error de limpieza debe declararse, no resolverse ampliando el borrado.
+
+La comprobación completa de desarrollo se conserva en `/home/dev/ingSer-tests/h63-recovery/verify_recovery.py`, fuera del repositorio por decisión del proyecto. Se ejecuta desde la raíz con `INGSER_ROOT` y el entorno uv fijado, únicamente con autorización para ese ensayo. No está incluida en un clon ni se exige para arrancar. El guion operativo de restauración sí está versionado y usa únicamente el cliente de la imagen H6.2 existente; no necesita las pruebas externas para ejecutarse.
+
+### Evidencia y límites
+
+Ensayo autorizado ejecutado el **14 de diciembre de 2026, 11:47:41–11:48:27UTC**, en una base lógica temporal del único servidor existente:
+
+| Paso | Resultado observado |
+| --- | --- |
+| Restaurar copia H6.2 conservada,8822bytes | Restore real correcto; hashes/conteos de users, incidents y comments idénticos a la evidencia de esa copia, rol servicedesk_app. |
+| Leer servicio recuperado | /health200 y GET /api/users200 con la API real dirigida únicamente al destino temporal. |
+| Crear información | POST incidencia201 y comentario201, con UUID propio. |
+| Copiar destino temporal | Dump custom real de9002bytes y sidecar en subdirectorio propio, fuera del patrón de retención de las copias ordinarias. |
+| Simular pérdida | DELETE incidencia204 y GET404, solo en destino temporal; sin pérdida real en servicedesk. |
+| Recuperar información | Restore protegido correcto; GET incidencia200 y comentarios200 con IDs, texto y fechas idénticos. Todas las huellas/conteos y secuencias del destino coinciden con el punto de copia. |
+| Limpiar y preservar | Base/subdirectorio temporal eliminados; datos y secuencias originales, catálogo de bases y roles sin cambios. Los siete servicios conservaron ID/StartedAt/montajes y terminaron healthy; horariofalse. Copia H6.2 conservada. |
+
+Se verificaron rechazos reales del guion por destino principal/confirmación incorrecta (64), checksum incorrecto (65) y destino UUID inexistente (2, etapa identity), sin ejecutar restauración de esos casos ni crear otra base para ellos. No se repitió la batería histórica ni se provocó una caída.
+
+La restauración del dump sintético hasta datos visibles por API tardó **6.33s** desde iniciar la orden protegida. Es un tiempo de un ensayo pequeño y aislado, no el RTO demostrado del servicio público ni garantía futura. RPO/RTO conservan su análisis/objetivo H6.4; las copias automáticas siguen desactivadas y requieren permiso posterior.
+
+La comprobación utilizó HTTP **ASGI en proceso con PostgreSQL real**, no mocks. No acredita navegador, proxy/TLS, escucha TCP del destino temporal, desastre completo ni despliegue/reinicio de la VM. La API pública siguió operativa por HTTPS y no cambió de base.
+
+Durante la preparación, un build del helper terminó, pero las operaciones Docker de listado/inspección de imágenes y el up de backup excedieron sus tiempos de espera. No se llegó a recrear ningún servicio. Se contrastaron directamente los contenedores conocidos y se ejecutó el guion fuente por stdin en el cliente H6.2 existente; se retiraron del candidato las adiciones de empaquetado innecesarias. No se reinició/reconfiguró Docker ni se tocaron otros proyectos; la causa de esos timeouts no está diagnosticada. No atribuir el resultado a un despliegue de una imagen nueva.
+
+La evidencia auxiliar queda en .git/h6-3-recovery/ y los resultados/decisiones en Project Viewer; no viaja con un clon. La aceptación de H6.3 no activa horarios ni autoriza repetir el ensayo. El análisis H6.4 conserva su alcance separado.

@@ -853,3 +853,42 @@ La comprobación utilizó HTTP **ASGI en proceso con PostgreSQL real**, no mocks
 Durante la preparación, un build del helper terminó, pero las operaciones Docker de listado/inspección de imágenes y el up de backup excedieron sus tiempos de espera. No se llegó a recrear ningún servicio. Se contrastaron directamente los contenedores conocidos y se ejecutó el guion fuente por stdin en el cliente H6.2 existente; se retiraron del candidato las adiciones de empaquetado innecesarias. No se reinició/reconfiguró Docker ni se tocaron otros proyectos; la causa de esos timeouts no está diagnosticada. No atribuir el resultado a un despliegue de una imagen nueva.
 
 La evidencia auxiliar queda en .git/h6-3-recovery/ y los resultados/decisiones en Project Viewer; no viaja con un clon. La aceptación de H6.3 no activa horarios ni autoriza repetir el ensayo. El análisis H6.4 conserva su alcance separado.
+
+
+## RPO, RTO y continuidad (H6.4, aceptado)
+
+### Objetivos acordados y alcance
+
+Según la guía, pp27–28, **RPO** es la cantidad máxima de información que se acepta perder, expresada aquí como antigüedad temporal de los datos recuperables; **RTO** es el tiempo máximo objetivo para recuperar el servicio. La política aceptada en H6.1 fija **RPO24h y RTO30min**, copias diarias03:00UTC y retención máxima de7 completas verificadas. Son objetivos acordados, no valores conseguidos automáticamente por configurarlos. Las referencias históricas que los llamaban propuestas quedaron superadas por ese acuerdo.
+
+H6.4 reutiliza el ensayo real H6.3 y comprueba la copia conservada **solo mediante lecturas**. No ejecuta otra copia, pérdida o restauración, ni modifica servicios o programación. El escenario es una base lógica temporal del único PostgreSQL, con API real ASGI y cliente PG ya disponibles, no recuperación completa de la VM o del servicio público.
+
+### Mediciones y comparación
+
+| Indicador | Objetivo o referencia | Resultado medido y significado |
+| --- | --- | --- |
+| RPO objetivo | 24h de información como máximo tolerable | No demostrado como protección periódica: cron sigue desactivado. |
+| Antigüedad de última copia válida conservada | Publicación verificada 2026-12-14 10:20:01UTC | **1h 41min 53s** (6113.57s) a 2026-12-14 12:01:54UTC; archivo8822bytes, checksum correcto y restaurado funcionalmente en H6.3. Es edad desde publicación, no instante exacto del snapshot SQL ni un RPO máximo garantizado. |
+| Información recuperada en el ensayo | Incidencia y comentario presentes al copiar | Ninguno perdido: IDs/contenido/fechas y huellas/conteos/secuencias coinciden. No se crearon/editaron registros adicionales después de copiar y antes del borrado simulado; **no permite afirmar RPO=0** ni medir pérdida de escrituras posteriores. |
+| Recuperación medida frente a RTO30min | Desde solicitar borrado sintético hasta consulta API recuperada | **6.67s**, por marcasUTC; inferior a30min **en ese escenario aislado**, no RTO demostrado del servicio público. |
+| Parte de restauración y verificación | Desde iniciar orden protegida hasta API visible | **6.33s**, reloj monotónico; es un subconjunto del intervalo anterior, no otra prueba independiente. |
+
+La única copia ordinaria conservada en esa medición es `servicedesk-20261214T102000Z-rK7irbMfJjjg.dump`; no hay siete copias reales ya generadas. Sus pares privados y SHA256 coinciden con H6.2 y la restauración de H6.3. El registro marca `stage=verified exit=0` a10:20:01UTC y el archivo terminó de escribirse a10:20:00.646861UTC. No se instrumentó el punto exacto de snapshot de PostgreSQL: no confundir hora de publicación, mtime o nombre del archivo con ese punto. El dump sintético9002bytes sirvió al ensayo y se eliminó con su destino, no cuenta como copia ordinaria retenida.
+
+Para el tiempo de recuperación se reutilizan estas marcas del **14 de diciembre de 2026**:
+
+- Inicio del borrado simulado: **11:47:57.413672UTC**; pérdida confirmada por GET404 a11:47:57.753503UTC.
+- Inicio de la orden protegida: **11:47:57.755018UTC**.
+- Incidencia y comentario recuperados visibles por API: **11:48:04.086486UTC**.
+
+El intervalo incluye ejecutar el guion, comprobar archivo/identidad, restaurar y verificar los datos. No incluye espera humana, obtención de autorización, creación inicial del destino, reinstalación/reinicio de PostgreSQL/API, recuperación del host/almacenamiento, DNS/TLS o validación en navegador. La preparación y limpieza del ensayo no se presentan como tiempo de recuperación. El tamaño pequeño, única ejecución y contenedores ya operativos impiden extrapolar a cargas mayores o a la VM final.
+
+### Continuidad, errores y repetibilidad
+
+1. Conservar configuración versionada y preparar secretos por separado; no publicar ni transportar credenciales dentro del dump o de la documentación. Una copia local fuera del directorio PG **no cubre pérdida del LXC, del disco o del filesystem compartido**. La recuperación de ese caso y el arranque en VM siguen sin medirse.
+2. Revisar la fecha de la última **copia completa verificada**, su checksum y el resultado del proceso; para demostrar recuperación funcional seguir el procedimiento H6.3 con nuevo permiso de aislamiento/pérdida/limpieza. No repetirlo automáticamente por consultar H6.4 ni restaurar sobre `servicedesk` con el guion de ensayo.
+3. Ante fallo de copia, leer el código de salida y las etapas UTC de `backups/postgres/backup.log` (o `/backups/backup.log` en el helper). No cuentan archivos parciales ni una nueva copia fallida; H6.2 conserva las anteriores y no rota por ese fallo. `healthy` del contenedor no acredita éxito/recencia del último backup. No hay una alerta específica de fallo de copia añadida a Telegram; la inspección de resultado/antigüedad es manual en el estado actual.
+4. **Sin cron activo, la antigüedad aumenta hasta otra copia manual válida y puede superar24h**. Restauración aceptada no equivale a programación autorizada. Mantener `BACKUP_SCHEDULE_ENABLED=false` hasta permiso explícito posterior; después habrá que observar ejecuciones reales, no solo el parser o un contenedor saludable. No declarar hoy un RPO24h operativo garantizado.
+5. Registrar para cada medición archivo, publicación verificada, fecha de consulta, punto de datos conocido o límite de precisión y marcas de pérdida/restore/API. Comparar con24h/30min solo dentro del escenario observado. Si cambia tamaño, entorno o se exige recuperar el servicio público, acordar otra prueba específica; no extender el permiso del ensayo ya terminado.
+
+Evidencia de desarrollo: `.git/h6-4-continuity/measurement.json`, derivada de `.git/h6-3-recovery/verification.json` del artefacto publicado H6.3, más metadatos/checksum/log H6.2 y lectura del runtime. Los siete servicios siguen con los mismos IDs/StartedAt/montajes y healthy; `backup` espera con `sleep infinity`, sin cron. No se diagnosticaron ni repararon los timeouts Docker descritos en H6.3. Las evidencias locales y comprobaciones externas no viajan con un clon; resumen persistente en Project Viewer.

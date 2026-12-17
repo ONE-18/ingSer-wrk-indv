@@ -1,0 +1,32 @@
+rule_files:
+  - /etc/prometheus/alerts.yml
+evaluation_interval: 15s
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'servicedesk_system_filesystem_size_bytes{job="servicedesk-disk-exercise",instance="probe:9101"}'
+        values: '100 100 100 100 100 100'
+      - series: 'servicedesk_system_filesystem_avail_bytes{job="servicedesk-disk-exercise",instance="probe:9101"}'
+        values: '90 10 10 10 90 90'
+      - series: 'servicedesk_system_source_available{job="servicedesk-disk-exercise",instance="probe:9101",source="filesystem"}'
+        values: '1 1 1 1 1 1'
+      - series: 'up{job="servicedesk-disk-exercise",instance="probe:9101"}'
+        values: '1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 15s
+        alertname: ServiceDeskFilesystemLowSpace
+        exp_alerts: []
+      - eval_time: 45s
+        alertname: ServiceDeskFilesystemLowSpace
+        exp_alerts:
+          - exp_labels:
+              job: servicedesk-disk-exercise
+              instance: probe:9101
+              severity: warning
+              service: servicedesk
+            exp_annotations:
+              summary: Menos del 15 % disponible en el filesystem observado
+              description: El filesystem de referencia del target lleva al menos 30 segundos con menos del 15 % disponible. El job servicedesk-disk-exercise identifica un filesystem temporal aislado, no el disco de la aplicación.
+      - eval_time: 60s
+        alertname: ServiceDeskFilesystemLowSpace
+        exp_alerts: []

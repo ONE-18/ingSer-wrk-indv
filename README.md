@@ -892,3 +892,45 @@ El intervalo incluye ejecutar el guion, comprobar archivo/identidad, restaurar y
 5. Registrar para cada medición archivo, publicación verificada, fecha de consulta, punto de datos conocido o límite de precisión y marcas de pérdida/restore/API. Comparar con24h/30min solo dentro del escenario observado. Si cambia tamaño, entorno o se exige recuperar el servicio público, acordar otra prueba específica; no extender el permiso del ensayo ya terminado.
 
 Evidencia de desarrollo: `.git/h6-4-continuity/measurement.json`, derivada de `.git/h6-3-recovery/verification.json` del artefacto publicado H6.3, más metadatos/checksum/log H6.2 y lectura del runtime. Los siete servicios siguen con los mismos IDs/StartedAt/montajes y healthy; `backup` espera con `sleep infinity`, sin cron. No se diagnosticaron ni repararon los timeouts Docker descritos en H6.3. Las evidencias locales y comprobaciones externas no viajan con un clon; resumen persistente en Project Viewer.
+
+## Incidentes y recuperación en VM Uniovi (H7.2)
+
+Ensayos autorizados del 16–17 de diciembre de 2026 en `156.35.165.37`, base de código `89e12a7a147b83ec3323c504b53df29668e5e6ae` más las reglas nuevas de esta entrega. Se verificó el circuito fallo/presión → Prometheus → Alertmanager → Telegram → recuperación; el usuario confirmó **ALERTA y RECUPERADA de los cuatro escenarios**. No son pruebas de reinicio de VM, pérdida de datos o restauración de backups.
+
+| Escenario | Detección y diagnóstico | Recuperación y evidencia |
+| --- | --- | --- |
+| API detenida | `ServiceDeskAPIDown`: scrape inaccesible durante 1 minuto; pending y firing observados. | 92,84 s desde solicitar stop hasta completar la orden start, no duración HTTP exacta. HTTPS y BD sanos; conteos de las tres tablas preservados. `evidence/h7-2/api-incident.json`. |
+| PostgreSQL detenido con API activa | Nueva `ServiceDeskDatabaseDown`: comprobación SELECT 1 falla durante 15 s mientras scrape API sigue disponible. `/health` devuelve 503. | Stop→start 56,44 s, bajo el máximo autorizado de 90 s. HTTPS vuelve a 200 y huellas ordenadas de las tres tablas idénticas. `db-incident.json`. |
+| CPU alta regulada | Regla original: media de 5 minutos >90 % del cpuset visible durante otros 5 minutos. Carga con realimentación hacia 93 %, sin modificar umbrales. | Carga retirada a los 609,50 s, máximo CPU1m 94,66 %; dos envíos sin fallos y contenedor de estrés eliminado. Huellas preservadas. `cpu-regulated-incident.json`. |
+| Poco espacio en filesystem aislado | Nueva `ServiceDeskFilesystemLowSpace`: <15 % disponible durante 30 s, fuente legible y scrape activo. 15 MiB escritos realmente en tmpfs de 16 MiB: 6,25 % disponible. | Archivo retirado, 100 % libre y recuperación enviada; target y contenedor temporales eliminados, configuración de scrape original restaurada. `disk-incident.json`. |
+
+Los siete servicios terminaron saludables y con los mismos IDs en cada ensayo. Solo API o BD cambiaron su instante de arranque en su respectiva parada; CPU y disco no reiniciaron servicios. Las huellas de tablas no demuestran preservación de secuencias ni de todo el catálogo. Los contadores Telegram aumentaron en dos por escenario, sin fallos, y se contrastaron con la recepción humana; no se equipara un receptor saludable a entrega real.
+
+### Seguridad, alcance y límites
+
+- El primer intento de CPU con cuota fija se **abortó** a los 92,48 s por superar 98 % durante 30 s. No activó la alerta. Se conserva `cpu-incident.json` como resultado negativo, no como escenario superado. La cuota fija no limita el consumo total de la VM; el segundo intento reguló la carga y mantuvo los límites de aborto.
+- Disco utilizó **tmpfs (memoria), no el disco raíz ni el volumen PostgreSQL**. Es un filesystem real aislado medido mediante el mismo `SystemCollector` de la aplicación, con un target temporal explícito `servicedesk-disk-exercise`. Demuestra detección de disponibilidad y recuperación del filesystem observado, no agotamiento físico del disco de datos. La regla también vigila el filesystem de referencia habitual de la API.
+- El probe temporal no publica puertos del host, usa usuario 1001, raíz de solo lectura, sin capacidades, límite de 96 MiB y 0,25 CPU. Se verificó capacidad y scrape antes de escribir. El watchdog de 240 s restauraba la configuración y retiraba el probe si se perdía el control.
+- CPU tuvo dos trabajadores de baja prioridad, sin red, memoria 64 MiB y cuota dinámica hasta 1,9 CPU, máximo 660 s y watchdog independiente. Abortos por salud, métricas, memoria disponible <256 MiB, p95 salud >1 s o CPU1m >98 % durante 30 s. La métrica CPU describe el cgroup raíz visible, no solo la API.
+- Las configuraciones locales de UID/GID, IP y secretos no forman parte de esta entrega; no se publican valores privados. `BACKUP_SCHEDULE_ENABLED=false` se mantiene. No se ha reiniciado la VM: eso corresponde a H7.3 y requiere ventana propia.
+
+### Archivos y comprobación sin provocar nuevos incidentes
+
+Los JSON y guiones exactos utilizados se incluyen en el proyecto. `evidence/h7-2/api-incident.py` y `db-incident.py`, así como `scripts/cpu_regulated_incident.py`, `disk_incident.py` y `disk_probe.py`, son **procedimientos históricos del entorno ensayado, no herramientas genéricas listas para repetir**. Contienen destino/nombres/rutas de esa VM, algunos sobrescriben evidencia si se ejecutan de nuevo y el guion API no tiene watchdog externo. No ejecutarlos durante un build, test automático o revisión; una repetición necesita autorización nueva, revisión de guardas y salidas nuevas. La evidencia del intento CPU abortado se conserva sin recomendar repetir su generador.
+
+Validación de reglas sin detener servicios ni generar carga (desde la raíz del proyecto):
+
+```sh
+IMAGE=$(docker inspect --format '{{.Config.Image}}' ingser-prometheus-1)
+for FIXTURE in db-rule-test.yml disk-rule-test.yml; do
+  docker run --rm --network none --read-only \
+    --tmpfs /tmp:rw,noexec,nosuid,size=32m --cap-drop ALL \
+    --entrypoint /bin/promtool \
+    -v "$PWD/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro" \
+    -v "$PWD/evidence/h7-2/$FIXTURE:/tests.yml:ro" \
+    "$IMAGE" test rules /tests.yml || exit
+done
+docker compose exec -T prometheus promtool check rules /etc/prometheus/alerts.yml
+```
+
+Las pruebas de series controladas pasaron de RED sin cada regla a GREEN con ella; no se confunden con los incidentes reales anteriores. No se repiten incidentes por documentar o publicar esta entrega. Las marcas UTC, muestras y verificaciones completas están en `evidence/h7-2/`; decisiones y confirmaciones humanas en Project Viewer, objetivo #30, notas #178–#185 y cierre posterior.

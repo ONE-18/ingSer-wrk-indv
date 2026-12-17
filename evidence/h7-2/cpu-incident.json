@@ -1,0 +1,359 @@
+{
+  "scenario": "bounded CPU pressure, maximum 660 seconds",
+  "events": [
+    {
+      "event": "stress_start_requested",
+      "utc": "2026-12-16T23:45:27.777024+00:00",
+      "cpu_limit": 1.9,
+      "workers": 2,
+      "memory_limit_mib": 64
+    },
+    {
+      "event": "prometheus_state",
+      "utc": "2026-12-16T23:45:28.805383+00:00",
+      "state": "inactive"
+    },
+    {
+      "event": "aborted",
+      "utc": "2026-12-16T23:46:57.965637+00:00",
+      "reason": "CPU1m exceeds 98 percent for 30 seconds"
+    },
+    {
+      "event": "stress_stop_requested",
+      "utc": "2026-12-16T23:46:57.966524+00:00"
+    },
+    {
+      "event": "stress_removed",
+      "utc": "2026-12-16T23:47:00.416033+00:00"
+    },
+    {
+      "event": "finished",
+      "utc": "2026-12-16T23:47:02.498823+00:00",
+      "outcome": "aborted",
+      "preserved": true,
+      "removed": true
+    }
+  ],
+  "samples": [
+    {
+      "utc": "2026-12-16T23:45:26.387994+00:00",
+      "cpu_1m": 61.22570999999879,
+      "cpu_5m": 62.01243684210471,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 570634240,
+      "health_seconds": 0.07089230325073004
+    },
+    {
+      "utc": "2026-12-16T23:45:28.566437+00:00",
+      "cpu_1m": 61.22570999999879,
+      "cpu_5m": 62.01243684210471,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 544677888,
+      "health_seconds": 0.15747167728841305
+    },
+    {
+      "utc": "2026-12-16T23:45:33.839467+00:00",
+      "cpu_1m": 61.22570999999879,
+      "cpu_5m": 62.01243684210471,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 538202112,
+      "health_seconds": 0.12378890719264746
+    },
+    {
+      "utc": "2026-12-16T23:45:39.034113+00:00",
+      "cpu_1m": 72.62844222221852,
+      "cpu_5m": 63.379992982455605,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 538570752,
+      "health_seconds": 0.08670668955892324
+    },
+    {
+      "utc": "2026-12-16T23:45:44.482287+00:00",
+      "cpu_1m": 72.62844222221852,
+      "cpu_5m": 63.379992982455605,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 530780160,
+      "health_seconds": 0.3311545802280307
+    },
+    {
+      "utc": "2026-12-16T23:45:50.528942+00:00",
+      "cpu_1m": 72.62844222221852,
+      "cpu_5m": 63.379992982455605,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 524292096,
+      "health_seconds": 0.0701490743085742
+    },
+    {
+      "utc": "2026-12-16T23:45:55.690149+00:00",
+      "cpu_1m": 85.00300222222802,
+      "cpu_5m": 65.17688982456252,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 547057664,
+      "health_seconds": 0.038749074563384056
+    },
+    {
+      "utc": "2026-12-16T23:46:00.803188+00:00",
+      "cpu_1m": 85.00300222222802,
+      "cpu_5m": 65.17688982456252,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 542515200,
+      "health_seconds": 0.0519674327224493
+    },
+    {
+      "utc": "2026-12-16T23:46:05.939248+00:00",
+      "cpu_1m": 85.00300222222802,
+      "cpu_5m": 65.17688982456252,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 528666624,
+      "health_seconds": 0.03647159319370985
+    },
+    {
+      "utc": "2026-12-16T23:46:11.156243+00:00",
+      "cpu_1m": 97.24286777778211,
+      "cpu_5m": 67.06448877193013,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 520638464,
+      "health_seconds": 0.030484595336019993
+    },
+    {
+      "utc": "2026-12-16T23:46:16.331167+00:00",
+      "cpu_1m": 97.24286777778211,
+      "cpu_5m": 67.06448877193013,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 534540288,
+      "health_seconds": 0.09605050086975098
+    },
+    {
+      "utc": "2026-12-16T23:46:21.535665+00:00",
+      "cpu_1m": 97.24286777778211,
+      "cpu_5m": 67.06448877193013,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 524046336,
+      "health_seconds": 0.05951743386685848
+    },
+    {
+      "utc": "2026-12-16T23:46:26.786227+00:00",
+      "cpu_1m": 98.93773444444781,
+      "cpu_5m": 68.81498087719368,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 528359424,
+      "health_seconds": 0.07284091878682375
+    },
+    {
+      "utc": "2026-12-16T23:46:32.004724+00:00",
+      "cpu_1m": 98.93773444444781,
+      "cpu_5m": 68.81498087719368,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 534118400,
+      "health_seconds": 0.03025369718670845
+    },
+    {
+      "utc": "2026-12-16T23:46:37.100144+00:00",
+      "cpu_1m": 98.93773444444781,
+      "cpu_5m": 68.81498087719368,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 519389184,
+      "health_seconds": 0.04059996455907822
+    },
+    {
+      "utc": "2026-12-16T23:46:42.328143+00:00",
+      "cpu_1m": 98.6491288888889,
+      "cpu_5m": 70.64828350877194,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 524570624,
+      "health_seconds": 0.022515328601002693
+    },
+    {
+      "utc": "2026-12-16T23:46:47.395254+00:00",
+      "cpu_1m": 98.6491288888889,
+      "cpu_5m": 70.64828350877194,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 533061632,
+      "health_seconds": 0.06707511004060507
+    },
+    {
+      "utc": "2026-12-16T23:46:52.661813+00:00",
+      "cpu_1m": 98.6491288888889,
+      "cpu_5m": 70.64828350877194,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 540200960,
+      "health_seconds": 0.07113638520240784
+    },
+    {
+      "utc": "2026-12-16T23:46:57.860911+00:00",
+      "cpu_1m": 98.36005555555552,
+      "cpu_5m": 72.99646631579026,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 518168576,
+      "health_seconds": 0.06846982147544622
+    },
+    {
+      "utc": "2026-12-16T23:47:02.449726+00:00",
+      "cpu_1m": 98.36005555555552,
+      "cpu_5m": 72.99646631579027,
+      "cpu_source": 1.0,
+      "cpuset_source": 1.0,
+      "database_up": 1.0,
+      "api_up": 1.0,
+      "mem_available_bytes": 545939456,
+      "health_seconds": 0.030207554809749126
+    }
+  ],
+  "stress_name": "ingser-h72-cpu-f442cb654c",
+  "sha": "89e12a7a147b83ec3323c504b53df29668e5e6ae",
+  "before": {
+    "/ingser-alertmanager-1": {
+      "id": "95b25274fe173266b5859a05fb85eef72c28c4e1df58f59206137f9e0ad4b6cc",
+      "started": "2026-12-16T23:15:19.227030199Z",
+      "health": "healthy"
+    },
+    "/ingser-api-1": {
+      "id": "d2b697c0083c95a4b8a221c691edce8d28050e29d9776ad38db6ae2eb8dac661",
+      "started": "2026-12-16T23:31:21.363411216Z",
+      "health": "healthy"
+    },
+    "/ingser-backup-1": {
+      "id": "7e73cf264e80c7dea6eb0bc79b9e491989353ce0db060b4e69208500a2cca379",
+      "started": "2026-12-16T22:15:11.723102003Z",
+      "health": "healthy"
+    },
+    "/ingser-db-1": {
+      "id": "53d32b93b242b1a350d6ba0a027a1389b2b5eab5be33ed35662fadbc0db50721",
+      "started": "2026-12-16T23:38:07.024391719Z",
+      "health": "healthy"
+    },
+    "/ingser-grafana-1": {
+      "id": "0d93c2af42ba63071d01cfca4c9943b9e700dcc792cfa5c470b833e502098ac3",
+      "started": "2026-12-16T22:15:11.230712888Z",
+      "health": "healthy"
+    },
+    "/ingser-prometheus-1": {
+      "id": "0e69a88413b231c6be227eef29e4640be00283e99730eaac3910f3eda51ed6aa",
+      "started": "2026-12-16T22:15:11.203525767Z",
+      "health": "healthy"
+    },
+    "/ingser-web-1": {
+      "id": "7886421c462ff22b467204dab48b029e2859797deb8b5b6a80510ba1fb88b2c4",
+      "started": "2026-12-16T22:15:18.704653637Z",
+      "health": "healthy"
+    }
+  },
+  "fingerprint_before": "users|94727481dcfe0f6d6ac04b4a1027262d\nincidents|d41d8cd98f00b204e9800998ecf8427e\ncomments|d41d8cd98f00b204e9800998ecf8427e",
+  "notifications_before": {
+    "sent": 4.0,
+    "failed": 0.0
+  },
+  "stress_image": "sha256:e6e33378bb076e1d12e1274143ef099f0c600dd6655f552f54c42455b9c0f87e",
+  "watchdog_pid": 1449711,
+  "outcome": "aborted",
+  "reason": "CPU1m exceeds 98 percent for 30 seconds",
+  "stress_elapsed_seconds": 92.48133509792387,
+  "stress_removed": true,
+  "after": {
+    "/ingser-alertmanager-1": {
+      "id": "95b25274fe173266b5859a05fb85eef72c28c4e1df58f59206137f9e0ad4b6cc",
+      "started": "2026-12-16T23:15:19.227030199Z",
+      "health": "healthy"
+    },
+    "/ingser-api-1": {
+      "id": "d2b697c0083c95a4b8a221c691edce8d28050e29d9776ad38db6ae2eb8dac661",
+      "started": "2026-12-16T23:31:21.363411216Z",
+      "health": "healthy"
+    },
+    "/ingser-backup-1": {
+      "id": "7e73cf264e80c7dea6eb0bc79b9e491989353ce0db060b4e69208500a2cca379",
+      "started": "2026-12-16T22:15:11.723102003Z",
+      "health": "healthy"
+    },
+    "/ingser-db-1": {
+      "id": "53d32b93b242b1a350d6ba0a027a1389b2b5eab5be33ed35662fadbc0db50721",
+      "started": "2026-12-16T23:38:07.024391719Z",
+      "health": "healthy"
+    },
+    "/ingser-grafana-1": {
+      "id": "0d93c2af42ba63071d01cfca4c9943b9e700dcc792cfa5c470b833e502098ac3",
+      "started": "2026-12-16T22:15:11.230712888Z",
+      "health": "healthy"
+    },
+    "/ingser-prometheus-1": {
+      "id": "0e69a88413b231c6be227eef29e4640be00283e99730eaac3910f3eda51ed6aa",
+      "started": "2026-12-16T22:15:11.203525767Z",
+      "health": "healthy"
+    },
+    "/ingser-web-1": {
+      "id": "7886421c462ff22b467204dab48b029e2859797deb8b5b6a80510ba1fb88b2c4",
+      "started": "2026-12-16T22:15:18.704653637Z",
+      "health": "healthy"
+    }
+  },
+  "fingerprint_after": "users|94727481dcfe0f6d6ac04b4a1027262d\nincidents|d41d8cd98f00b204e9800998ecf8427e\ncomments|d41d8cd98f00b204e9800998ecf8427e",
+  "preserved_data_and_services": true,
+  "postflight": {
+    "utc": "2026-12-16T23:47:02.449726+00:00",
+    "cpu_1m": 98.36005555555552,
+    "cpu_5m": 72.99646631579027,
+    "cpu_source": 1.0,
+    "cpuset_source": 1.0,
+    "database_up": 1.0,
+    "api_up": 1.0,
+    "mem_available_bytes": 545939456,
+    "health_seconds": 0.030207554809749126
+  }
+}

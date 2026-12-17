@@ -1,0 +1,146 @@
+{
+  "scenario": "PostgreSQL stop while API stays running",
+  "events": [
+    {
+      "event": "db_stop_requested",
+      "utc": "2026-12-16T23:37:10.998229+00:00"
+    },
+    {
+      "event": "db_stopped",
+      "utc": "2026-12-16T23:37:12.477525+00:00"
+    },
+    {
+      "event": "health_503_verified",
+      "utc": "2026-12-16T23:37:12.520237+00:00"
+    },
+    {
+      "event": "prometheus_state",
+      "utc": "2026-12-16T23:37:12.522174+00:00",
+      "state": "inactive"
+    },
+    {
+      "event": "prometheus_state",
+      "utc": "2026-12-16T23:37:36.698811+00:00",
+      "state": "pending"
+    },
+    {
+      "event": "prometheus_state",
+      "utc": "2026-12-16T23:37:51.901658+00:00",
+      "state": "firing"
+    },
+    {
+      "event": "telegram_alert_observed",
+      "utc": "2026-12-16T23:38:06.978700+00:00",
+      "counters": {
+        "sent": 3.0,
+        "failed": 0.0
+      }
+    },
+    {
+      "event": "db_recovery_requested",
+      "utc": "2026-12-16T23:38:06.979338+00:00"
+    },
+    {
+      "event": "db_start_issued",
+      "utc": "2026-12-16T23:38:07.434774+00:00"
+    },
+    {
+      "event": "https_and_telegram_recovery_observed",
+      "utc": "2026-12-16T23:39:08.119992+00:00",
+      "counters": {
+        "sent": 4.0,
+        "failed": 0.0
+      }
+    },
+    {
+      "event": "scenario_passed",
+      "utc": "2026-12-16T23:39:09.294065+00:00"
+    }
+  ],
+  "sha": "89e12a7a147b83ec3323c504b53df29668e5e6ae",
+  "before": {
+    "/ingser-alertmanager-1": {
+      "id": "95b25274fe173266b5859a05fb85eef72c28c4e1df58f59206137f9e0ad4b6cc",
+      "started": "2026-12-16T23:15:19.227030199Z",
+      "health": "healthy"
+    },
+    "/ingser-api-1": {
+      "id": "d2b697c0083c95a4b8a221c691edce8d28050e29d9776ad38db6ae2eb8dac661",
+      "started": "2026-12-16T23:31:21.363411216Z",
+      "health": "healthy"
+    },
+    "/ingser-backup-1": {
+      "id": "7e73cf264e80c7dea6eb0bc79b9e491989353ce0db060b4e69208500a2cca379",
+      "started": "2026-12-16T22:15:11.723102003Z",
+      "health": "healthy"
+    },
+    "/ingser-db-1": {
+      "id": "53d32b93b242b1a350d6ba0a027a1389b2b5eab5be33ed35662fadbc0db50721",
+      "started": "2026-12-16T22:14:43.271458786Z",
+      "health": "healthy"
+    },
+    "/ingser-grafana-1": {
+      "id": "0d93c2af42ba63071d01cfca4c9943b9e700dcc792cfa5c470b833e502098ac3",
+      "started": "2026-12-16T22:15:11.230712888Z",
+      "health": "healthy"
+    },
+    "/ingser-prometheus-1": {
+      "id": "0e69a88413b231c6be227eef29e4640be00283e99730eaac3910f3eda51ed6aa",
+      "started": "2026-12-16T22:15:11.203525767Z",
+      "health": "healthy"
+    },
+    "/ingser-web-1": {
+      "id": "7886421c462ff22b467204dab48b029e2859797deb8b5b6a80510ba1fb88b2c4",
+      "started": "2026-12-16T22:15:18.704653637Z",
+      "health": "healthy"
+    }
+  },
+  "fingerprint_before": "users|94727481dcfe0f6d6ac04b4a1027262d\nincidents|d41d8cd98f00b204e9800998ecf8427e\ncomments|d41d8cd98f00b204e9800998ecf8427e",
+  "notifications_before": {
+    "sent": 2.0,
+    "failed": 0.0
+  },
+  "watchdog_pid": 1427329,
+  "firing_verified": true,
+  "stop_to_start_seconds": 56.44447444938123,
+  "recovery_verified": true,
+  "after": {
+    "/ingser-alertmanager-1": {
+      "id": "95b25274fe173266b5859a05fb85eef72c28c4e1df58f59206137f9e0ad4b6cc",
+      "started": "2026-12-16T23:15:19.227030199Z",
+      "health": "healthy"
+    },
+    "/ingser-api-1": {
+      "id": "d2b697c0083c95a4b8a221c691edce8d28050e29d9776ad38db6ae2eb8dac661",
+      "started": "2026-12-16T23:31:21.363411216Z",
+      "health": "healthy"
+    },
+    "/ingser-backup-1": {
+      "id": "7e73cf264e80c7dea6eb0bc79b9e491989353ce0db060b4e69208500a2cca379",
+      "started": "2026-12-16T22:15:11.723102003Z",
+      "health": "healthy"
+    },
+    "/ingser-db-1": {
+      "id": "53d32b93b242b1a350d6ba0a027a1389b2b5eab5be33ed35662fadbc0db50721",
+      "started": "2026-12-16T23:38:07.024391719Z",
+      "health": "healthy"
+    },
+    "/ingser-grafana-1": {
+      "id": "0d93c2af42ba63071d01cfca4c9943b9e700dcc792cfa5c470b833e502098ac3",
+      "started": "2026-12-16T22:15:11.230712888Z",
+      "health": "healthy"
+    },
+    "/ingser-prometheus-1": {
+      "id": "0e69a88413b231c6be227eef29e4640be00283e99730eaac3910f3eda51ed6aa",
+      "started": "2026-12-16T22:15:11.203525767Z",
+      "health": "healthy"
+    },
+    "/ingser-web-1": {
+      "id": "7886421c462ff22b467204dab48b029e2859797deb8b5b6a80510ba1fb88b2c4",
+      "started": "2026-12-16T22:15:18.704653637Z",
+      "health": "healthy"
+    }
+  },
+  "fingerprint_after": "users|94727481dcfe0f6d6ac04b4a1027262d\nincidents|d41d8cd98f00b204e9800998ecf8427e\ncomments|d41d8cd98f00b204e9800998ecf8427e",
+  "preserved_data_and_other_services": true
+}

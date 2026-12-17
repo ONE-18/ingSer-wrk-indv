@@ -1,0 +1,34 @@
+rule_files:
+  - /etc/prometheus/alerts.yml
+evaluation_interval: 15s
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'servicedesk_database_up{job="servicedesk-api",instance="api:8000"}'
+        values: '1 0 0 0 1'
+      - series: 'up{job="servicedesk-api",instance="api:8000"}'
+        values: '1 1 1 0 1'
+    alert_rule_test:
+      - eval_time: 0s
+        alertname: ServiceDeskDatabaseDown
+        exp_alerts: []
+      - eval_time: 15s
+        alertname: ServiceDeskDatabaseDown
+        exp_alerts: []
+      - eval_time: 30s
+        alertname: ServiceDeskDatabaseDown
+        exp_alerts:
+          - exp_labels:
+              job: servicedesk-api
+              instance: api:8000
+              severity: critical
+              service: servicedesk
+            exp_annotations:
+              summary: PostgreSQL no disponible para ServiceDesk
+              description: La API responde al scrape pero su comprobación SELECT 1 falla durante al menos 15 segundos. No identifica por sí sola la causa del fallo.
+      - eval_time: 45s
+        alertname: ServiceDeskDatabaseDown
+        exp_alerts: []
+      - eval_time: 60s
+        alertname: ServiceDeskDatabaseDown
+        exp_alerts: []

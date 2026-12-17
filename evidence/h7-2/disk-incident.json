@@ -1,0 +1,155 @@
+{
+  "events": [
+    {
+      "event": "isolated_filesystem_verified",
+      "utc": "2026-12-17T11:44:24.144503+00:00",
+      "size": 16777216.0,
+      "available": 16777216.0,
+      "available_fraction": 1.0
+    },
+    {
+      "event": "filesystem_occupied",
+      "utc": "2026-12-17T11:44:42.509315+00:00",
+      "size": 16777216.0,
+      "available": 1048576.0,
+      "available_fraction": 0.0625
+    },
+    {
+      "event": "telegram_alert_observed",
+      "utc": "2026-12-17T11:45:51.796982+00:00",
+      "counters": {
+        "sent": 7.0,
+        "failed": 0.0
+      }
+    },
+    {
+      "event": "occupancy_removed",
+      "utc": "2026-12-17T11:45:53.277650+00:00",
+      "size": 16777216.0,
+      "available": 16777216.0,
+      "available_fraction": 1.0
+    },
+    {
+      "event": "telegram_recovery_observed",
+      "utc": "2026-12-17T11:46:50.552844+00:00",
+      "counters": {
+        "sent": 8.0,
+        "failed": 0.0
+      }
+    },
+    {
+      "event": "finished",
+      "utc": "2026-12-17T11:46:52.062118+00:00",
+      "outcome": "passed",
+      "cleanup": true,
+      "preserved": true
+    }
+  ],
+  "samples": [
+    {
+      "utc": "2026-12-17T11:44:24.144503+00:00",
+      "size": 16777216.0,
+      "available": 16777216.0,
+      "available_fraction": 1.0
+    },
+    {
+      "utc": "2026-12-17T11:44:42.509315+00:00",
+      "size": 16777216.0,
+      "available": 1048576.0,
+      "available_fraction": 0.0625
+    },
+    {
+      "utc": "2026-12-17T11:45:53.277650+00:00",
+      "size": 16777216.0,
+      "available": 16777216.0,
+      "available_fraction": 1.0
+    }
+  ],
+  "filesystem": "isolated tmpfs 16MiB, not root/data disk",
+  "before": {
+    "/ingser-alertmanager-1": {
+      "id": "95b25274fe173266b5859a05fb85eef72c28c4e1df58f59206137f9e0ad4b6cc",
+      "started": "2026-12-16T23:15:19.227030199Z",
+      "health": "healthy"
+    },
+    "/ingser-api-1": {
+      "id": "d2b697c0083c95a4b8a221c691edce8d28050e29d9776ad38db6ae2eb8dac661",
+      "started": "2026-12-16T23:31:21.363411216Z",
+      "health": "healthy"
+    },
+    "/ingser-backup-1": {
+      "id": "7e73cf264e80c7dea6eb0bc79b9e491989353ce0db060b4e69208500a2cca379",
+      "started": "2026-12-16T22:15:11.723102003Z",
+      "health": "healthy"
+    },
+    "/ingser-db-1": {
+      "id": "53d32b93b242b1a350d6ba0a027a1389b2b5eab5be33ed35662fadbc0db50721",
+      "started": "2026-12-16T23:38:07.024391719Z",
+      "health": "healthy"
+    },
+    "/ingser-grafana-1": {
+      "id": "0d93c2af42ba63071d01cfca4c9943b9e700dcc792cfa5c470b833e502098ac3",
+      "started": "2026-12-16T22:15:11.230712888Z",
+      "health": "healthy"
+    },
+    "/ingser-prometheus-1": {
+      "id": "0e69a88413b231c6be227eef29e4640be00283e99730eaac3910f3eda51ed6aa",
+      "started": "2026-12-16T22:15:11.203525767Z",
+      "health": "healthy"
+    },
+    "/ingser-web-1": {
+      "id": "7886421c462ff22b467204dab48b029e2859797deb8b5b6a80510ba1fb88b2c4",
+      "started": "2026-12-16T22:15:18.704653637Z",
+      "health": "healthy"
+    }
+  },
+  "fingerprint_before": "users|94727481dcfe0f6d6ac04b4a1027262d\nincidents|d41d8cd98f00b204e9800998ecf8427e\ncomments|d41d8cd98f00b204e9800998ecf8427e",
+  "notifications_before": {
+    "sent": 6.0,
+    "failed": 0.0
+  },
+  "image": "sha256:e6e33378bb076e1d12e1274143ef099f0c600dd6655f552f54c42455b9c0f87e",
+  "firing_verified": true,
+  "recovery_verified": true,
+  "outcome": "passed",
+  "cleanup_verified": true,
+  "after": {
+    "/ingser-alertmanager-1": {
+      "id": "95b25274fe173266b5859a05fb85eef72c28c4e1df58f59206137f9e0ad4b6cc",
+      "started": "2026-12-16T23:15:19.227030199Z",
+      "health": "healthy"
+    },
+    "/ingser-api-1": {
+      "id": "d2b697c0083c95a4b8a221c691edce8d28050e29d9776ad38db6ae2eb8dac661",
+      "started": "2026-12-16T23:31:21.363411216Z",
+      "health": "healthy"
+    },
+    "/ingser-backup-1": {
+      "id": "7e73cf264e80c7dea6eb0bc79b9e491989353ce0db060b4e69208500a2cca379",
+      "started": "2026-12-16T22:15:11.723102003Z",
+      "health": "healthy"
+    },
+    "/ingser-db-1": {
+      "id": "53d32b93b242b1a350d6ba0a027a1389b2b5eab5be33ed35662fadbc0db50721",
+      "started": "2026-12-16T23:38:07.024391719Z",
+      "health": "healthy"
+    },
+    "/ingser-grafana-1": {
+      "id": "0d93c2af42ba63071d01cfca4c9943b9e700dcc792cfa5c470b833e502098ac3",
+      "started": "2026-12-16T22:15:11.230712888Z",
+      "health": "healthy"
+    },
+    "/ingser-prometheus-1": {
+      "id": "0e69a88413b231c6be227eef29e4640be00283e99730eaac3910f3eda51ed6aa",
+      "started": "2026-12-16T22:15:11.203525767Z",
+      "health": "healthy"
+    },
+    "/ingser-web-1": {
+      "id": "7886421c462ff22b467204dab48b029e2859797deb8b5b6a80510ba1fb88b2c4",
+      "started": "2026-12-16T22:15:18.704653637Z",
+      "health": "healthy"
+    }
+  },
+  "fingerprint_after": "users|94727481dcfe0f6d6ac04b4a1027262d\nincidents|d41d8cd98f00b204e9800998ecf8427e\ncomments|d41d8cd98f00b204e9800998ecf8427e",
+  "preserved_data_and_services": true
+}

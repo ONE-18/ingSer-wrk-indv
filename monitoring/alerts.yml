@@ -12,6 +12,24 @@ groups:
       summary: API ServiceDesk no accesible al scrape
       description: Prometheus no puede recopilar /metrics durante al menos 1 minuto.
         No prueba por sí solo que PostgreSQL esté caído.
+  - alert: ServiceDeskDatabaseDown
+    expr: (servicedesk_database_up{job="servicedesk-api"} == 0) and on(job, instance) (up{job="servicedesk-api"} == 1)
+    for: 15s
+    labels:
+      severity: critical
+      service: servicedesk
+    annotations:
+      summary: PostgreSQL no disponible para ServiceDesk
+      description: La API responde al scrape pero su comprobación SELECT 1 falla durante al menos 15 segundos. No identifica por sí sola la causa del fallo.
+  - alert: ServiceDeskFilesystemLowSpace
+    expr: ((servicedesk_system_filesystem_avail_bytes{job=~"servicedesk-api|servicedesk-disk-exercise"} / servicedesk_system_filesystem_size_bytes{job=~"servicedesk-api|servicedesk-disk-exercise"}) < 0.15) and on(job, instance) (servicedesk_system_source_available{source="filesystem"} == 1) and on(job, instance) (up == 1)
+    for: 30s
+    labels:
+      severity: warning
+      service: servicedesk
+    annotations:
+      summary: Menos del 15 % disponible en el filesystem observado
+      description: El filesystem de referencia del target lleva al menos 30 segundos con menos del 15 % disponible. El job servicedesk-disk-exercise identifica un filesystem temporal aislado, no el disco de la aplicación.
   - alert: ServiceDeskHighCPU
     expr: ((rate(servicedesk_system_cpu_usage_seconds_total{job="servicedesk-api"}[5m])
       / servicedesk_system_cpu_cpuset_cores{job="servicedesk-api"}) > 0.90) and on(job,

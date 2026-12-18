@@ -10,6 +10,21 @@ Objetivos, decisiones, pruebas y entregas: https://project-viewer.proxlocal.duck
 
 Se mantiene `*.md` con excepción de `!README.md`. PLAN.md, DECISIONES.md y otros Markdown locales pueden seguir ignorados como apoyo histórico; no son la única fuente del estado vigente.
 
+## Configuración de Compose
+
+Un único `compose.yaml` define los siete servicios. El fragmento `x-service` reúne solo la política de reinicio y la rotación de logs; los límites, permisos y healthchecks permanecen explícitos por servicio. Las diferencias de cada instalación se expresan en `.env`, sin contraseñas ni tokens y sin necesidad de duplicar comandos en un override.
+
+| Variable | Predeterminado | Ejemplo de esta VM |
+| --- | --- | --- |
+| `SERVICE_USER` | `1000:1000`, igual que la imagen API | `1001:1001` |
+| `PUBLIC_URL` | `https://servicedesk.test` | `https://156.35.165.37` |
+| `SYSTEM_NETWORK_INTERFACE` | `eth0` | `enX0` |
+| `BACKUP_SCHEDULE_ENABLED` | `false` | `true`, activado expresamente |
+
+`PUBLIC_URL` no lleva barra final: Compose añade `/grafana/` y `/alertmanager/`. No modifica el bind web, la confianza TLS ni los SAN del certificado. Se mantienen `WEB_BIND`, las rutas de almacenamiento y `TLS_KEY_GID` como parámetros separados. Los secretos continúan en sus archivos privados.
+
+`.env.example` documenta los valores iniciales, no la configuración privada de una instalación existente. Si hay un `compose.override.yaml`, no basta con borrarlo: primero hay que trasladar sus valores a `.env` y contrastar la salida completa de `docker compose config --format json`, conservando identidades, comandos, volúmenes y automatizaciones. `docker compose config --quiet` valida sin arrancar ni recrear servicios.
+
 ## Preparación inicial y despliegue en VM Linux (H4.4)
 
 **Receta para el despliegue que realizará el usuario al finalizar todo el proyecto, no despliegue realizado.** Preparar la VM o su acceso no es requisito para cerrar esta consolidación documental ni para avanzar con la Parte 2. Sus valores reales se concretarán al instalar; `192.168.1.128` pertenece al LXC de desarrollo, no es un destino VM. Esta guía no autoriza crear máquinas, cambiar host/firewall/DNS/Nginx Proxy Manager ni reiniciar equipos. H4.4 (#20) consolida documentación y evidencias progresivas para la **única entrega final conjunta de Partes 1 y 2** de H7.4 (#32): no exige ahora memoria terminada, vídeo grabado ni entrega académica separada de Parte 1.
@@ -18,7 +33,7 @@ Se mantiene `*.md` con excepción de `!README.md`. PLAN.md, DECISIONES.md y otro
 
 - Ubuntu 24.04 preparado por el operador, Git, Python 3.12 y uv, OpenSSL, Docker Engine y plugin Docker Compose, con acceso SSH por clave propia y huella de servidor verificada. La base pide Python 3.12 o posterior como herramienta, pero **el proyecto exige `>=3.12,<3.13`**: usar Python 3.12 para estos comandos. No instalar paquetes ni modificar privilegios automáticamente desde esta guía.
 - Motor Docker disponible, con arranque al inicio habilitado por el operador; cuenta con acceso autorizado a Docker y capacidad/espacio suficiente para imágenes y almacenamiento persistente. `unless-stopped` no sustituye habilitar el motor ni demuestra arranque tras reboot. No crear unidades systemd propias ni cron para la aplicación.
-- **Operador UID/GID 1000:1000**: comprobar `id -u` e `id -g` antes de crear secretos. La imagen API usa `USER 1000:1000` fijo y el secreto de aplicación es 0600. Si la VM usa otra identidad, detener la preparación y resolver esa limitación con revisión específica; no hacer el secreto legible a todos, `chown` indiscriminados ni cambiar el runtime como atajo documental.
+- **Identidad y permisos coherentes**: comprobar `id -u` e `id -g` antes de crear secretos. La imagen API declara `USER 1000:1000`; `SERVICE_USER` permite seleccionar la identidad del operador para API, observabilidad y backup, sin cambiar la identidad de PostgreSQL o Nginx. El secreto de aplicación sigue siendo 0600. Ajustar la variable al propietario real de secretos y directorios; no hacerlos legibles a todos ni aplicar `chown` indiscriminados.
 - Acceso propio del usuario al repositorio **privado** `ONE-18/ingSer-wrk-indv` desde la VM (por ejemplo, clave propia autorizada en GitHub). No copiar tokens, contraseñas, claves privadas ni secretos del LXC/Hermes a la VM, ni incluir credenciales en URLs o comandos. La clave de administración SSH y la de acceso Git tienen funciones distintas.
 - Elegir IP de la VM, nombre de acceso y ruta local de datos. Puertos previstos: TCP22 (SSH por clave), TCP443 (HTTPS Nginx) y TCP80 (redirección y certificado público). Confirmar disponibilidad; no abrir puertos globalmente ni cerrar servicios ajenos. API8000 y PostgreSQL5432 quedan **solo internos**, sin publicación; verificar después su exposición real.
 
@@ -58,15 +73,18 @@ Usar **Bash**, ejecutar los bloques en orden y detenerse ante cualquier error. E
 set -eu
 read -r -p 'IP de la VM confirmada por el operador: ' VM_IP
 read -r -p 'Nombre DNS elegido para el certificado: ' VM_NAME
+read -r -p 'Interfaz de red del host que se observará: ' SYSTEM_NETWORK_INTERFACE
 : "${VM_IP:?Falta la IP real de la VM}"
 : "${VM_NAME:?Falta el nombre elegido}"
-export VM_IP VM_NAME
+: "${SYSTEM_NETWORK_INTERFACE:?Falta la interfaz del host}"
+export VM_IP VM_NAME SYSTEM_NETWORK_INTERFACE
 export DB_DATA_DIR=./data/vm/postgres
 export TLS_KEY_GID="$(id -g)"
-test "$(id -u):$(id -g)" = '1000:1000'
+export SERVICE_USER="$(id -u):$(id -g)"
+export PUBLIC_URL="https://$VM_NAME"
 # Creación exclusiva: no sobrescribir la configuración de otra instalación.
-(set -o noclobber; printf 'WEB_BIND=%s\nWEB_PORT=80\nDB_DATA_DIR=%s\nTLS_KEY_GID=%s\n' \
-  "$VM_IP" "$DB_DATA_DIR" "$TLS_KEY_GID" > .env)
+(set -o noclobber; printf 'WEB_BIND=%s\nWEB_PORT=80\nDB_DATA_DIR=%s\nTLS_KEY_GID=%s\nSERVICE_USER=%s\nPUBLIC_URL=%s\nSYSTEM_NETWORK_INTERFACE=%s\n' \
+  "$VM_IP" "$DB_DATA_DIR" "$TLS_KEY_GID" "$SERVICE_USER" "$PUBLIC_URL" "$SYSTEM_NETWORK_INTERFACE" > .env)
 ```
 
 `.env` local solo contiene parámetros, **nunca credenciales**. Si ya existe, revisar/adaptar conscientemente esos parámetros en lugar de repetir su creación. No usar la IP predeterminada de `.env.example` en la VM. `WEB_BIND` limita la interfaz publicada y `DB_DATA_DIR` selecciona un bind mount: su ruta debe permanecer estable y no pertenecer a otra instalación. Las variables exportadas tienen precedencia sobre `.env`; mantenerlas coherentes o abrir una sesión sin sobrescrituras al operar después.

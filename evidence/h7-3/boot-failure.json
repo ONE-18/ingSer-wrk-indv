@@ -1,0 +1,56 @@
+{
+  "utc": "2026-12-17T12:13:16.808812+00:00",
+  "outcome": "automatic_boot_failed",
+  "boot_id": "b48df16e-fa5c-4290-8b49-6681be237de9",
+  "services": {
+    "/ingser-alertmanager-1": {
+      "id": "95b25274fe173266b5859a05fb85eef72c28c4e1df58f59206137f9e0ad4b6cc",
+      "state": "running",
+      "error": "",
+      "started": "2026-12-17T12:12:29.885643881Z",
+      "health": "healthy"
+    },
+    "/ingser-api-1": {
+      "id": "d2b697c0083c95a4b8a221c691edce8d28050e29d9776ad38db6ae2eb8dac661",
+      "state": "exited",
+      "error": "failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: error mounting \"/proc/1/net/dev\" to rootfs at \"/run/system/netdev\": mount src=/proc/1/net/dev, dst=/run/system/netdev, dstFd=/proc/thread-self/fd/11, flags=MS_BIND|MS_REC: no such file or directory",
+      "started": "2026-12-16T23:31:21.363411216Z",
+      "health": "unhealthy"
+    },
+    "/ingser-backup-1": {
+      "id": "7e73cf264e80c7dea6eb0bc79b9e491989353ce0db060b4e69208500a2cca379",
+      "state": "running",
+      "error": "",
+      "started": "2026-12-17T12:12:29.882088875Z",
+      "health": "healthy"
+    },
+    "/ingser-db-1": {
+      "id": "53d32b93b242b1a350d6ba0a027a1389b2b5eab5be33ed35662fadbc0db50721",
+      "state": "running",
+      "error": "",
+      "started": "2026-12-17T12:12:29.885294673Z",
+      "health": "healthy"
+    },
+    "/ingser-grafana-1": {
+      "id": "0d93c2af42ba63071d01cfca4c9943b9e700dcc792cfa5c470b833e502098ac3",
+      "state": "running",
+      "error": "",
+      "started": "2026-12-17T12:12:29.90745867Z",
+      "health": "healthy"
+    },
+    "/ingser-prometheus-1": {
+      "id": "0e69a88413b231c6be227eef29e4640be00283e99730eaac3910f3eda51ed6aa",
+      "state": "exited",
+      "error": "",
+      "started": "2026-12-16T22:15:11.203525767Z",
+      "health": "unhealthy"
+    },
+    "/ingser-web-1": {
+      "id": "7886421c462ff22b467204dab48b029e2859797deb8b5b6a80510ba1fb88b2c4",
+      "state": "restarting",
+      "error": "",
+      "started": "2026-12-17T12:13:09.558908021Z",
+      "health": "unhealthy"
+    }
+  }
+}

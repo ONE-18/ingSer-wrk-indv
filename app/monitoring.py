@@ -33,7 +33,7 @@ class AvailabilityCollector:
 # Los nombres describen la vista, no una atribución al host físico o a la API.
 SYSTEM_SOURCES = {
     "load": ("load1", "Carga de la vista kernel disponible; no exclusiva de la API.", "proc_view"),
-    "network": ("network_receive_bytes_total", "Bytes recibidos por la interfaz eth0 de la fuente proc del entorno.", "proc_network_view"),
+    "network": ("network_receive_bytes_total", "Bytes recibidos por la interfaz configurada de la fuente proc del entorno.", "proc_network_view"),
     "cpu_usage": ("cpu_usage_seconds_total", "CPU acumulada del cgroup raíz visible; no exclusiva de la API.", "cgroup_root"),
     "cpu_cpuset": ("cpu_cpuset_cores", "CPUs del cpuset visible; no reserva ni límite efectivo ancestral.", "cgroup_root"),
     "cpu_quota": ("cpu_quota_cores", "Cuota finita en este nivel; no incluye ancestros ocultos.", "cgroup_root"),
@@ -104,7 +104,7 @@ class SystemCollector:
             yield family("servicedesk_system_" + suffix, help_text)
         yield GaugeMetricFamily("servicedesk_system_load5", "Carga media a cinco minutos de la vista proc.")
         yield GaugeMetricFamily("servicedesk_system_load15", "Carga media a quince minutos de la vista proc.")
-        yield CounterMetricFamily("servicedesk_system_network_transmit_bytes_total", "Bytes transmitidos por eth0 de la fuente proc del entorno.")
+        yield CounterMetricFamily("servicedesk_system_network_transmit_bytes_total", "Bytes transmitidos por la interfaz configurada de la fuente proc del entorno.")
         yield GaugeMetricFamily("servicedesk_system_filesystem_avail_bytes", "Bytes disponibles del filesystem de referencia.")
         yield GaugeMetricFamily("servicedesk_system_source_available", "1 si la fuente es legible y apta; 0 si falta, es inválida o no apta.", labels=["source"])
         yield GaugeMetricFamily("servicedesk_system_source_info", "Origen acotado de cada fuente; no prueba de aislamiento o límites ancestrales.", labels=["source", "view"])
@@ -127,8 +127,10 @@ class SystemCollector:
                         values[source], values["load5"], values["load15"] = loads
                     elif source == "network":
                         # Solo la interfaz acordada: sin etiquetas arbitrarias o namespaces propios.
-                        rows = dict(line.strip().split(":", 1) for line in (root / "netdev").read_text().splitlines()[2:])
-                        fields = rows["eth0"].split()
+                        # Montar el directorio evita el bind individual de un archivo
+                        # procfs dependiente del namespace; seguimos leyendo el mismo dev.
+                        rows = dict(line.strip().split(":", 1) for line in (root / "network" / "dev").read_text().splitlines()[2:])
+                        fields = rows[os.environ.get("SYSTEM_NETWORK_INTERFACE", "eth0")].split()
                         if len(fields) != 16:
                             raise ValueError("Red inválida")
                         rx, tx = _unsigned(fields[0]), _unsigned(fields[8])
@@ -188,7 +190,7 @@ class SystemCollector:
             yield GaugeMetricFamily("servicedesk_system_load5", "Carga media a cinco minutos de la vista proc.", value=values["load5"])
             yield GaugeMetricFamily("servicedesk_system_load15", "Carga media a quince minutos de la vista proc.", value=values["load15"])
         if "network" in values:
-            yield CounterMetricFamily("servicedesk_system_network_transmit_bytes_total", "Bytes transmitidos por eth0 de la fuente proc del entorno.", value=values["network_transmit"])
+            yield CounterMetricFamily("servicedesk_system_network_transmit_bytes_total", "Bytes transmitidos por la interfaz configurada de la fuente proc del entorno.", value=values["network_transmit"])
         if "filesystem_available" in values:
             yield GaugeMetricFamily(
                 "servicedesk_system_filesystem_avail_bytes", "Bytes disponibles del filesystem de referencia.",

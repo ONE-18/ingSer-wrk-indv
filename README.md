@@ -552,12 +552,12 @@ Compose añade únicamente Prometheus v3.17.0, fijado por digest. La instrumenta
 
 ### Recursos y fuentes aptas
 
-La API recibe archivos concretos de metadatos de solo lectura bajo `/run/system`, incluida la red de `/proc/1/net/dev` y la carga de `/proc/loadavg`; no necesita leer datos de PostgreSQL para medir recursos. `servicedesk_system_source_info{source,view}` identifica el origen y `servicedesk_system_source_available{source}` indica si es legible y apto. Cuando una fuente falta o no es apta se omite su muestra, no se inventa consumo cero:
+La API recibe metadatos de solo lectura bajo `/run/system`. La red se monta como directorio `/proc/1/net` en `/run/system/network` y el colector lee únicamente `dev`; evita el bind individual de `/proc/1/net/dev` que impide arrancar el contenedor en el runtime comprobado de la VM. El directorio también hace visibles otros metadatos de red en solo lectura, pero el colector no los consulta. La carga viene de `/proc/loadavg`; no necesita leer datos de PostgreSQL para medir recursos. `servicedesk_system_source_info{source,view}` identifica el origen y `servicedesk_system_source_available{source}` indica si es legible y apto. Cuando una fuente falta o no es apta se omite su muestra, no se inventa consumo cero:
 
 | Familia | Semántica y límite |
 | --- | --- |
 | `servicedesk_system_load1/5/15` | Carga de la vista proc/kernel disponible, no exclusiva de la API ni prueba de recursos físicos. |
-| `servicedesk_system_network_receive_bytes_total` / `servicedesk_system_network_transmit_bytes_total` | Contadores de `eth0` de la fuente proc del entorno; no se consulta el namespace de red de Docker. En la VM final corroborar el nombre de interfaz. |
+| `servicedesk_system_network_receive_bytes_total` / `servicedesk_system_network_transmit_bytes_total` | Contadores de la interfaz elegida mediante `SYSTEM_NETWORK_INTERFACE` (`eth0` por defecto); no se consulta el namespace de red de Docker ni se suman interfaces. En la VM se ha verificado `enX0` y se fija en el override local. Una interfaz ausente marca fuente no disponible, sin cambiar a otra ni inventar cero. |
 | `servicedesk_system_cpu_usage_seconds_total` | CPU acumulada del cgroup raíz visible, agregada y no exclusiva del ServiceDesk. Su tasa da cores consumidos. |
 | `servicedesk_system_cpu_cpuset_cores` | Tamaño del cpuset visible, no reserva de CPU ni límite efectivo de todos los ancestros. |
 | `servicedesk_system_cpu_quota_cores` | Solo cuota finita del nivel visible. `max` se marca no apto para esta muestra numérica; no se interpreta como recursos ilimitados. |

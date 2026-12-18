@@ -35,6 +35,7 @@ services:
       DB_HOST: db
       DB_PASSWORD_FILE: /run/secrets/app-db-password
       SYSTEM_METRICS_DIR: /run/system
+      SYSTEM_NETWORK_INTERFACE: ${SYSTEM_NETWORK_INTERFACE:-eth0}
     secrets:
     - app-db-password
     depends_on:
@@ -62,7 +63,7 @@ services:
     - /proc/1/mountinfo:/run/system/mountinfo:ro
     - ${SYSTEM_FS_PATH:-./monitoring/filesystem}:/run/system/filesystem:ro
     - /proc/loadavg:/run/system/loadavg:ro
-    - /proc/1/net/dev:/run/system/netdev:ro
+    - /proc/1/net:/run/system/network:ro
   web:
     image: nginxinc/nginx-unprivileged:alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
     restart: unless-stopped

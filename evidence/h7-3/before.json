@@ -1,0 +1,65 @@
+{
+  "phase": "before",
+  "utc": "2026-12-17T12:07:31.377874+00:00",
+  "boot_id": "171ef97a-d823-49a8-a219-5bb390f59105",
+  "uptime_seconds": 5015854.25,
+  "sha": "97c222886cf69236e2c52f21a30f21aa17331985",
+  "services": {
+    "/ingser-alertmanager-1": {
+      "id": "95b25274fe173266b5859a05fb85eef72c28c4e1df58f59206137f9e0ad4b6cc",
+      "started": "2026-12-16T23:15:19.227030199Z",
+      "health": "healthy",
+      "restart_policy": "unless-stopped"
+    },
+    "/ingser-api-1": {
+      "id": "d2b697c0083c95a4b8a221c691edce8d28050e29d9776ad38db6ae2eb8dac661",
+      "started": "2026-12-16T23:31:21.363411216Z",
+      "health": "healthy",
+      "restart_policy": "unless-stopped"
+    },
+    "/ingser-backup-1": {
+      "id": "7e73cf264e80c7dea6eb0bc79b9e491989353ce0db060b4e69208500a2cca379",
+      "started": "2026-12-16T22:15:11.723102003Z",
+      "health": "healthy",
+      "restart_policy": "unless-stopped"
+    },
+    "/ingser-db-1": {
+      "id": "53d32b93b242b1a350d6ba0a027a1389b2b5eab5be33ed35662fadbc0db50721",
+      "started": "2026-12-16T23:38:07.024391719Z",
+      "health": "healthy",
+      "restart_policy": "unless-stopped"
+    },
+    "/ingser-grafana-1": {
+      "id": "0d93c2af42ba63071d01cfca4c9943b9e700dcc792cfa5c470b833e502098ac3",
+      "started": "2026-12-16T22:15:11.230712888Z",
+      "health": "healthy",
+      "restart_policy": "unless-stopped"
+    },
+    "/ingser-prometheus-1": {
+      "id": "0e69a88413b231c6be227eef29e4640be00283e99730eaac3910f3eda51ed6aa",
+      "started": "2026-12-16T22:15:11.203525767Z",
+      "health": "healthy",
+      "restart_policy": "unless-stopped"
+    },
+    "/ingser-web-1": {
+      "id": "7886421c462ff22b467204dab48b029e2859797deb8b5b6a80510ba1fb88b2c4",
+      "started": "2026-12-16T22:15:18.704653637Z",
+      "health": "healthy",
+      "restart_policy": "unless-stopped"
+    }
+  },
+  "docker_enabled": "enabled",
+  "table_fingerprints": "users|94727481dcfe0f6d6ac04b4a1027262d\nincidents|d41d8cd98f00b204e9800998ecf8427e\ncomments|d41d8cd98f00b204e9800998ecf8427e",
+  "https": {
+    "/health": 200,
+    "/": 200,
+    "/grafana/api/health": 200,
+    "/alertmanager/-/ready": 200
+  },
+  "configuration_fingerprints": {
+    "compose.yaml": "8e5a72804b34527eb8a9b9cc119bb93eaf305dfdd779681e9f5cf635c413a05b",
+    "compose.override.yaml": "570a5f0ab0d0e85c8bf69961e51333e42544ea2fbcba6f2c8d9ec951eeb4dee9",
+    "monitoring/prometheus.yml": "84027b055d97baf17b27089ff388081a16658e6de861fcd2709d98c4751c065b",
+    "monitoring/alerts.yml": "a9b87b8aff143879f91716a062b89e658929e5af9a10a9f325534d9eeed6b065"
+  }
+}

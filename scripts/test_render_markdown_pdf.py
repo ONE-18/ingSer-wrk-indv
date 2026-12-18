@@ -34,6 +34,29 @@ class MarkdownPdfTests(unittest.TestCase):
             for unexpected in ['ServiceDesk','Juan Granda','156.35.165.37','PostgreSQL','OneDrive']:
                 self.assertNotIn(unexpected,text)
 
+    def test_markdown_cover_link_has_exact_pdf_target(self):
+        target='https://example.test/video?x=1&y=two'
+        with tempfile.TemporaryDirectory(prefix='md-link-',dir=Path(__file__).parent) as work:
+            source=Path(work)/'input.md';pdf=Path(work)/'output.pdf'
+            source.write_text('# Documento Alfa\n\n**Video:** [ENLACE]('+target+')\n\n<!-- pagebreak -->\n\n# Contenido\n\nTexto de prueba.\n',encoding='utf-8')
+            subprocess.run([sys.executable,str(RENDERER),'--source',str(source),'--output',str(pdf)],check=True,capture_output=True)
+            reader=PdfReader(str(pdf));cover=reader.pages[0]
+            self.assertIn('ENLACE',cover.extract_text())
+            self.assertNotIn('[ENLACE](',cover.extract_text())
+            targets=[a.get_object()['/A']['/URI'] for a in cover.get('/Annots',[]) if '/A' in a.get_object()]
+            self.assertEqual(targets,[target])
+
+    def test_markdown_cover_link_in_inline_code_has_no_pdf_uri(self):
+        literal='[label](https://example.test)'
+        with tempfile.TemporaryDirectory(prefix='md-code-link-',dir=Path(__file__).parent) as work:
+            source=Path(work)/'input.md';pdf=Path(work)/'output.pdf'
+            source.write_text('# Documento Alfa\n\n**Example:** `'+literal+'`\n\n<!-- pagebreak -->\n\n# Contenido\n\nTexto de prueba.\n',encoding='utf-8')
+            subprocess.run([sys.executable,str(RENDERER),'--source',str(source),'--output',str(pdf)],check=True,capture_output=True)
+            reader=PdfReader(str(pdf))
+            self.assertIn(literal,reader.pages[0].extract_text())
+            targets=[a.get_object().get('/A',{}).get('/URI') for page in reader.pages for a in page.get('/Annots',[]) if a.get_object().get('/A',{}).get('/URI') is not None]
+            self.assertEqual(targets,[])
+
     def test_bad_diagrams_are_not_silently_replaced(self):
         MODULE.register_fonts()
         with self.assertRaises(ValueError):

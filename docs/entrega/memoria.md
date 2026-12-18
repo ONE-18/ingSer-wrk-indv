@@ -8,7 +8,7 @@
 
 **IP de la máquina virtual:** 156.35.165.37
 
-**Vídeo demostrativo en OneDrive personal:** PENDIENTE DE INCORPORAR EL ENLACE
+**Vídeo demostrativo en OneDrive personal:** [ENLACE](https://unioviedo-my.sharepoint.com/:x:/g/personal/uo283611_uniovi_es/cQoYesXsH562SqT-v9dYAhqcEgUDFLglT_JAqjylK6oQNJJ1pQ)
 
 **Curso:** 2026–2027
 

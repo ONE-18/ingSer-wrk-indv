@@ -51,13 +51,20 @@ def make_styles():
     }
 
 
+def inline_chunks(source):
+    return re.split(r'(`[^`]+`|\[[^\]\n]+\]\(https://[^\s)]+\))',source)
+
+
 def inline(source):
     # Escape prose, then apply only formatting explicitly requested in Markdown.
-    chunks=re.split(r'(`[^`]+`)',source)
+    chunks=inline_chunks(source)
     rendered=[]
     for chunk in chunks:
+        link=re.fullmatch(r'\[([^\]\n]+)\]\((https://[^\s)]+)\)',chunk)
         if chunk.startswith('`') and chunk.endswith('`'):
             rendered.append('<font name="Code">'+html.escape(chunk[1:-1])+'</font>')
+        elif link:
+            rendered.append('<link color="#147d83" href="'+html.escape(link[2],quote=True)+'">'+html.escape(link[1])+'</link>')
         else:
             chunk=html.escape(chunk)
             chunk=re.sub(r'\*\*([^*]+)\*\*',r'<b>\1</b>',chunk)
@@ -265,7 +272,13 @@ def main():
     # Cover values and literal text must originate in the input, never sidecar metadata.
     cover_source=source.split('<!-- pagebreak -->')[0]
     for value in re.findall(r'^\*\*[^\n]+?:\*\* (.+)$',cover_source,re.MULTILINE):
-        assert value in texts[0], 'Cover value missing from PDF'
+        visible=Paragraph(inline(value),styles['body']).getPlainText()
+        assert visible in texts[0], 'Cover value missing from PDF'
+    targets=[a.get_object().get('/A',{}).get('/URI') for a in reader.pages[0].get('/Annots',[])]
+    for chunk in inline_chunks(cover_source):
+        link=re.fullmatch(r'\[([^\]\n]+)\]\((https://[^\s)]+)\)',chunk)
+        if link:
+            assert link[2] in targets, 'Cover link target missing or changed in PDF'
     print(json.dumps({'source':str(args.source),'pdf':str(args.output),'pages':len(texts),'bytes':args.output.stat().st_size,'input_documents':1,'embedded_attachments':0},ensure_ascii=False))
 
 

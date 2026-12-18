@@ -952,3 +952,13 @@ docker compose exec -T prometheus promtool check rules /etc/prometheus/alerts.ym
 ```
 
 Las pruebas de series controladas pasaron de RED sin cada regla a GREEN con ella; no se confunden con los incidentes reales anteriores. No se repiten incidentes por documentar o publicar esta entrega. Las marcas UTC, muestras y verificaciones completas están en `evidence/h7-2/`; decisiones y confirmaciones humanas en Project Viewer, objetivo #30, notas #178–#185 y cierre posterior.
+
+## Memoria académica
+
+La fuente única está en `docs/entrega/memoria.md`; el PDF derivado está en `docs/entrega/memoria.pdf`. El conversor no añade contenido académico propio. Las dependencias de generación se declaran en el grupo opcional `docs`, separado de las dependencias de la aplicación.
+
+```bash
+uv run --locked --group docs python scripts/render_markdown_pdf.py \
+  --source docs/entrega/memoria.md --output docs/entrega/memoria.pdf
+uv run --locked --group docs python -m pytest -q scripts/test_render_markdown_pdf.py
+```

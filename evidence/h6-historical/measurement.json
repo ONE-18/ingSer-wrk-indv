@@ -1,0 +1,43 @@
+{
+  "base_sha": "3f5858af316e9c3de45b31ec4473694768eb8d15",
+  "measured_at": "2026-12-14T12:01:54.571686+00:00",
+  "valid_archive": {
+    "basename": "servicedesk-20261214T102000Z-rK7irbMfJjjg.dump",
+    "bytes": 8822,
+    "sha256": "b6b53958e95d09f36b701880c295a11aa74a830e32b4109e6bb5f9adf48f2cba",
+    "verified_publication_utc": "2026-12-14T10:20:01+00:00",
+    "file_mtime_utc": "2026-12-14T10:20:00.646861+00:00",
+    "age_since_verified_publication_seconds": 6113.571686,
+    "functionally_restored_in_h63": true,
+    "exact_database_snapshot_cutoff": "not_instrumented"
+  },
+  "objectives": {
+    "rpo_seconds": 86400,
+    "rto_seconds": 1800,
+    "policy_accepted_in_h61": true,
+    "daily_utc": "03:00",
+    "retention_verified_complete_archives": 7
+  },
+  "isolated_recovery": {
+    "loss_request_utc": "2026-12-14T11:47:57.413672+00:00",
+    "confirmed_404_utc": "2026-12-14T11:47:57.753503+00:00",
+    "restore_command_utc": "2026-12-14T11:47:57.755018+00:00",
+    "api_recovered_utc": "2026-12-14T11:48:04.086486+00:00",
+    "loss_request_to_api_utc_seconds": 6.672814,
+    "restore_command_to_api_monotonic_seconds": 6.331469674129039,
+    "confirmed_404_to_api_utc_seconds": 6.332983,
+    "synthetic_dump_complete_event_utc": "2026-12-14T11:47:57.412957+00:00",
+    "copy_completion_to_loss_request_seconds": 0.000715,
+    "missing_pre_backup_incidents": 0,
+    "missing_pre_backup_comments": 0,
+    "post_backup_business_writes_were_not_exercised": true,
+    "public_service_rto_measured": false
+  },
+  "source_evidence_sha256": "0cb19fa24f3f554d009d137f4549949adf24bd5c31dca4da0c6655e9a3b9368b",
+  "new_backup_restore_or_loss_executed": false,
+  "runtime": {
+    "seven_services_unchanged_healthy": true,
+    "schedule_enabled": false,
+    "backup_pid1": "sleep infinity"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "/": 200,
+  "/app.js": 200,
+  "/styles.css": 200,
+  "/health": 200,
+  "/grafana/api/health": 200,
+  "/alertmanager/-/ready": 200,
+  "CRUD_comment_SQL": "passed",
+  "synthetic_cleanup": "passed",
+  "notifications": "disabled: empty receiver and no Telegram secrets",
+  "backup_schedule": "disabled"
+}

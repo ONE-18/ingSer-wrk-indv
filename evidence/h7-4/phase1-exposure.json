@@ -1,0 +1,18 @@
+{
+  "utc": "2026-12-17T16:29:28.975854+00:00",
+  "source": "Windows PC via Uniovi VPN, outside VM",
+  "destination": "156.35.165.37",
+  "checks": [
+    {
+      "port": 443,
+      "result": "connected",
+      "elapsed_seconds": 0.03855699999257922
+    },
+    {
+      "port": 5432,
+      "result": "ConnectionRefusedError",
+      "elapsed_seconds": 2.1216801999835297
+    }
+  ],
+  "scope": "Only two explicit ports, not a scan. Failure on 5432 does not identify the firewall policy."
+}

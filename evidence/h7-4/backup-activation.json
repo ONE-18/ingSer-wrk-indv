@@ -1,0 +1,41 @@
+{
+  "utc": "2026-12-17T20:02:49.012429+00:00",
+  "schedule_enabled": true,
+  "cron_utc": "0 3 * * * /usr/local/bin/servicedesk-backup",
+  "retention_verified_complete_archives": 7,
+  "scheduler_process_observed": true,
+  "first_copy_trigger": "manual validation after enabling scheduler; daily job not yet observed",
+  "archive_name": "servicedesk-20261217T200201Z-glrmtjS9sgNT.dump",
+  "archive_bytes": 7660,
+  "sha256_matches": true,
+  "mode": "0600",
+  "archive_list_and_full_render_ok": true,
+  "archive_count": 1,
+  "healthy_services": 7,
+  "other_containers": {
+    "/ingser-alertmanager-1": {
+      "id": "95b25274fe173266b5859a05fb85eef72c28c4e1df58f59206137f9e0ad4b6cc",
+      "started": "2026-12-17T15:09:14.586526329Z"
+    },
+    "/ingser-api-1": {
+      "id": "802fe1cbd300320dd95d3bee932f5c67ecc731a1a6b9cc05056acce19afb750a",
+      "started": "2026-12-17T15:09:14.583151859Z"
+    },
+    "/ingser-db-1": {
+      "id": "53d32b93b242b1a350d6ba0a027a1389b2b5eab5be33ed35662fadbc0db50721",
+      "started": "2026-12-17T15:09:14.596883679Z"
+    },
+    "/ingser-grafana-1": {
+      "id": "0d93c2af42ba63071d01cfca4c9943b9e700dcc792cfa5c470b833e502098ac3",
+      "started": "2026-12-17T15:09:14.691502686Z"
+    },
+    "/ingser-prometheus-1": {
+      "id": "0e69a88413b231c6be227eef29e4640be00283e99730eaac3910f3eda51ed6aa",
+      "started": "2026-12-17T15:09:14.593630322Z"
+    },
+    "/ingser-web-1": {
+      "id": "7886421c462ff22b467204dab48b029e2859797deb8b5b6a80510ba1fb88b2c4",
+      "started": "2026-12-17T15:09:14.620504008Z"
+    }
+  }
+}

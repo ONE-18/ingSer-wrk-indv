@@ -91,6 +91,8 @@ Los Dockerfiles y Compose definen imágenes fijadas por digest, comprobaciones d
 
 La cuenta de despliegue tiene UID/GID `1001:1001`. Los permisos de los archivos privados y de los directorios persistentes se ajustan a las identidades de los contenedores. La interfaz de red del host utilizada para las métricas es `enX0`; su nombre se configura mediante `SYSTEM_NETWORK_INTERFACE`, sin seleccionar automáticamente bridges, loopback o interfaces virtuales.
 
+La observación de la VM del 20 de diciembre de 2026 identifica dos CPU visibles, `MemTotal` de 1.713.942.528 bytes y un filesystem raíz de 19.170.832.384 bytes. Son recursos observados en el sistema invitado, no una caracterización del hardware físico ni de la cuota exclusiva de cada componente. La plataforma es Ubuntu 26.04.
+
 ## 3.2. Parámetros y persistencia
 
 La API se conecta a `db:5432`, a la base `servicedesk`, con el rol `servicedesk_app`. La contraseña se obtiene de un archivo secreto y no aparece en el código ni en el YAML de servicios. El motor de base de datos se crea al necesitar una conexión, no durante la importación del módulo.
@@ -102,6 +104,8 @@ Los datos de PostgreSQL se conservan en almacenamiento persistente. Prometheus, 
 ## 3.3. Arranque y gestión de servicios
 
 systemd gestiona Docker en el host. El motor está habilitado para arrancar con el sistema y los contenedores utilizan la política `unless-stopped`. Compose centraliza el ciclo de vida de los componentes, en lugar de definir una unidad systemd independiente para cada aplicación.
+
+La guía solicita expresamente una unidad systemd de la aplicación. Esta instalación acredita la gestión del motor por systemd y del servicio por Docker, pero no dispone de una unidad `servicedesk-api` ni se aporta una aceptación docente de esa sustitución. Se distingue el objetivo operativo demostrado del cumplimiento literal de esa petición.
 
 Las dependencias y las comprobaciones de salud permiten ordenar el arranque y conocer el estado de cada servicio. Una parada voluntaria no se revierte automáticamente, y un estado `unhealthy` no provoca por sí mismo el reinicio del contenedor. Estas diferencias se tienen en cuenta al diagnosticar fallos.
 
@@ -125,6 +129,8 @@ flowchart TB
 ```
 
 Las prioridades admitidas son `low`, `medium`, `high` y `critical`; los estados son `open`, `in_progress`, `resolved` y `closed`. Los valores predeterminados son `medium` y `open`. Las fechas se almacenan con zona horaria y la API las devuelve en UTC. `updated_at` no puede preceder a `created_at`.
+
+La API actualiza `updated_at` mediante SQLAlchemy; no existe un trigger que lo mantenga ante cualquier SQL externo. Las operaciones administrativas directas deben conservar esa coherencia. `NOT NULL` no prohíbe cadenas vacías y la unicidad del correo no valida su formato.
 
 Los comentarios referencian una incidencia y una identidad válidas. El borrado de una incidencia elimina sus comentarios mediante `CASCADE`, pero conserva las identidades. El borrado de una identidad referenciada está restringido. El rol de la aplicación no es superusuario y no puede crear bases de datos ni roles.
 
@@ -153,6 +159,15 @@ Los comentarios requieren un `user_id` existente y un texto. Las referencias ine
 ```json
 {"title":"Impresora","description":"No responde","priority":"medium","status":"open"}
 ```
+
+Ejemplos de lectura por HTTPS, sin modificar datos:
+
+```bash
+curl --cacert secrets/tls/servicedesk.crt https://156.35.165.37/health
+curl --cacert secrets/tls/servicedesk.crt https://156.35.165.37/api/incidents/0
+```
+
+La revisión del 20 de diciembre obtuvo HTTP 200 y `{"status":"ok","database":"ok"}` en el primer caso, y HTTP 404 con `{"detail":"Incidencia no encontrada"}` en el segundo. La consulta de comentarios usa GET `/api/incidents/{id}/comments`; su creación usa POST a la misma ruta con `user_id` y `comment`. Las escrituras no se repitieron durante esa revisión.
 
 ## 5.2. Comportamiento de la interfaz
 
@@ -184,6 +199,15 @@ Docker recoge los logs de Nginx, la API y PostgreSQL. La configuración del núc
 
 La revisión de logs complementa las métricas: una alerta identifica una condición, mientras que los registros ayudan a explicar el evento. Antes de compartirlos se comprueba que no contengan contraseñas, tokens, claves o información privada.
 
+Extractos reales de una misma comprobación del 20 de diciembre, con direcciones anonimizadas:
+
+```text
+web-1 | 2026-12-20T18:17:13.587364066Z [IP anonimizada] - - [20/Dec/2026:18:17:13 +0000] "GET /health HTTP/1.1" 200 31 "-" "curl/8.22.0" "-"
+api-1 | 2026-12-20T18:17:13.587153139Z INFO: [IP anonimizada] - "GET /health HTTP/1.1" 200 OK
+```
+
+La correlación muestra el paso por proxy y API, no una prueba de escritura. Los checkpoints de PostgreSQL también están registrados; los extractos completos seleccionados se conservan en `evidence/deployment/log-samples.txt`. El arranque del motor se consulta con `journalctl -u docker`; los registros por contenedor, con `docker compose logs --since 15m --tail 60 SERVICIO`.
+
 # 7. Monitorización y alertas
 
 ## 7.1. Métricas y disponibilidad
@@ -198,6 +222,8 @@ Las métricas de sistema abarcan CPU, memoria, espacio de filesystem, red y carg
 
 Prometheus recopila las métricas cada 15 segundos. Grafana provisiona el datasource y el dashboard ServiceDesk desde archivos de configuración. Los paneles muestran recursos, tasa de peticiones, errores, latencias y disponibilidad.
 
+La revisión detectó que el panel principal de RAM consulta `memory_current`, sin serie disponible en esta VM, y que varias leyendas describen un entorno anterior o umbrales propuestos distintos de las reglas efectivas. Deben adaptarse antes de presentar el dashboard como representación completa de esta instalación; los datos ausentes no se interpretan como cero.
+
 Las series sin muestras no se convierten artificialmente en tasas o percentiles válidos. La retención temporal de Prometheus está configurada en 24 horas, con un objetivo de tamaño para su almacenamiento que no se interpreta como una cuota dura de disco.
 
 ## 7.3. Reglas y notificaciones
@@ -210,7 +236,7 @@ Las series sin muestras no se convierten artificialmente en tasas o percentiles 
 | `ServiceDeskHighHTTPErrorRate` | Más del 5 % de respuestas 5xx con al menos 0,1 RPS de negocio | 5 minutos |
 | `ServiceDeskFilesystemLowSpace` | Menos del 15 % disponible, fuente apta y scrape activo | 30 segundos |
 
-Alertmanager agrupa y deduplica las alertas antes de enviarlas a un bot de Telegram. El token y el identificador de chat se leen desde secretos privados. La configuración envía tanto el aviso de fallo como el de recuperación. En los cuatro escenarios ensayados se verificó la secuencia completa y la recepción de ambos mensajes; no se consideró suficiente observar únicamente el estado `firing`.
+Alertmanager agrupa y deduplica las alertas antes de enviarlas a un bot de Telegram. El token y el identificador de chat se leen desde secretos privados. La configuración envía tanto el aviso de fallo como el de recuperación. En los cuatro escenarios, los registros relacionan el disparo y la resolución con incrementos de los contadores de envío sin fallos de la integración. Esos contadores no prueban por sí solos la recepción humana de cada mensaje; no se aportan aquí capturas de la conversación.
 
 ```mermaid
 sequenceDiagram
@@ -274,7 +300,7 @@ Los objetivos definidos son RPO de 24 horas y RTO de 30 minutos. La ejecución d
 
 ## 10.1. API no disponible
 
-Se detuvo la API y Prometheus pasó por los estados pendiente y activo de `ServiceDeskAPIDown`. Alertmanager entregó la notificación de fallo. Tras arrancar la API, volvió la respuesta HTTPS correcta y se recibió el aviso de recuperación. El intervalo desde solicitar la parada hasta completar la orden de arranque fue de 92,84 segundos; no equivale al tiempo exacto de indisponibilidad HTTP.
+Se detuvo la API y Prometheus pasó por los estados pendiente y activo de `ServiceDeskAPIDown`. La integración registró el envío de la notificación de fallo. Tras arrancar la API, volvió la respuesta HTTPS correcta y se registró el envío de recuperación. El intervalo desde solicitar la parada hasta completar la orden de arranque fue de 92,84 segundos; no equivale al tiempo exacto de indisponibilidad HTTP.
 
 ## 10.2. PostgreSQL no disponible
 
@@ -286,15 +312,19 @@ Se aplicó carga regulada hacia el 93 % de CPU, con límites de duración, memor
 
 ## 10.4. Espacio de filesystem
 
-Se utilizó un filesystem temporal aislado de 16 MiB, medido por el mismo colector de la aplicación. Una escritura real de 15 MiB dejó el 6,25 % disponible y activó `ServiceDeskFilesystemLowSpace`. Al retirar el archivo volvió el 100 % de espacio disponible y se recibió el aviso de recuperación.
+Se utilizó un filesystem temporal aislado de 16 MiB, medido por el mismo colector de la aplicación. Una escritura real de 15 MiB dejó el 6,25 % disponible y activó `ServiceDeskFilesystemLowSpace`. Al retirar el archivo volvió el 100 % de espacio disponible y se registró el envío de recuperación.
 
 La prueba se realizó sobre un filesystem en memoria, no llenando el disco de la base de datos ni la raíz. Permite comprobar la detección de espacio disponible y el circuito de alertas sobre un destino acotado. Al terminar se eliminaron los recursos temporales y se restauró la configuración de recopilación.
 
 ## 10.5. Arranque tras reiniciar la máquina
 
-Se verificó un reinicio real de la máquina virtual. El cambio de identificador de arranque confirmó el nuevo inicio del sistema. Docker arrancó automáticamente y los siete servicios alcanzaron estado saludable sin órdenes manuales de arranque posteriores.
+El primer reinicio falló: el runtime no pudo montar individualmente `/proc/1/net/dev` y la recuperación posterior fue manual. Se sustituyó ese bind por el directorio `/proc/1/net`, de solo lectura, y el colector pasó a leer `network/dev`. La evidencia conserva el fallo; no se presenta esa recuperación manual como arranque automático.
+
+En el segundo ensayo se verificó un reinicio real de la máquina virtual. El cambio de identificador de arranque confirmó el nuevo inicio del sistema. Docker arrancó automáticamente y los siete servicios alcanzaron estado saludable sin órdenes manuales de arranque posteriores.
 
 Las comprobaciones compararon los identificadores de contenedor, la configuración y las huellas de las tres tablas. La web, la API, Grafana y Alertmanager respondieron por HTTPS y las métricas de red estuvieron disponibles. La revisión completa se realizó unos 17 minutos después del reinicio; ese intervalo no permite establecer el instante exacto en que el servicio volvió a estar disponible.
+
+La igualdad de huellas solo acredita el estado representado en los snapshots; un conjunto vacío no demuestra por sí solo la persistencia de una incidencia de prueba a través de un reinicio.
 
 # 11. Operación básica
 
@@ -310,6 +340,20 @@ docker compose logs --tail 100 --timestamps web api db backup
 ```
 
 Las operaciones que afectan a la disponibilidad o a los datos se realizan con un alcance y una recuperación definidos. La revisión de copias distingue entre planificación activa, copia reciente, integridad del archivo y restauración funcional. Una comprobación de salud correcta no sustituye ninguna de estas verificaciones.
+
+## 11.1. Ficha de operación
+
+El informe autónomo `docs/entrega/informe-operacion.md` desarrolla la fase 16. Para el relevo de administración, esta es su ficha resumida:
+
+| Necesidad | Referencia operativa |
+|---|---|
+| Arquitectura y dependencias | Nginx -> API -> PostgreSQL; Prometheus, Grafana, Alertmanager y helper de backup. |
+| Salud | Siete contenedores saludables, HTTPS y `/health` 200 con BD disponible. |
+| Diagnóstico | Logs acotados del componente, métricas y journal de Docker; no reiniciar todo por rutina. |
+| Alertas | Cinco reglas con sus ventanas; distinguir envío y recepción. |
+| Recuperación | Arrancar solo el servicio detenido después de comprobar su dependencia y preservar datos. |
+| Restauración | Destino lógico temporal protegido; nunca sobrescribir `servicedesk` con el helper. |
+| Cierre | Verificar servicio, datos, salud y alcance real del resultado; registrar causa y acción. |
 
 # 12. Conclusiones
 

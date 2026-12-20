@@ -1,0 +1,8 @@
+Extractos reales de logs; direcciones IP anonimizadas. Solo líneas de salud, arranque o checkpoint.
+
+web: web-1  | 2026-12-20T18:17:03.443150732Z [IP anonimizada] - - [20/Dec/2026:18:17:03 +0000] "GET /health HTTP/1.1" 200 31 "-" "curl/8.22.0" "-"
+web: web-1  | 2026-12-20T18:17:13.587364066Z [IP anonimizada] - - [20/Dec/2026:18:17:13 +0000] "GET /health HTTP/1.1" 200 31 "-" "curl/8.22.0" "-"
+api: api-1  | 2026-12-20T18:17:09.065198752Z INFO:     [IP anonimizada] - "GET /health HTTP/1.1" 200 OK
+api: api-1  | 2026-12-20T18:17:13.587153139Z INFO:     [IP anonimizada] - "GET /health HTTP/1.1" 200 OK
+db: db-1  | 2026-12-18T21:09:49.155839630Z 2026-12-18 21:09:49.155 UTC [29] LOG:  checkpoint complete: wrote 5 buffers (0.0%), wrote 1 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=0.580 s, sync=0.005 s, total=0.610 s; sync files=6, longest=0.003 s, average=0.001 s; distance=2 kB, estimate=30 kB; lsn=0/1C84E90, redo lsn=0/1C84E38
+db: db-1  | 2026-12-18T21:14:48.365431055Z 2026-12-18 21:14:48.364 UTC [29] LOG:  checkpoint complete: wrote 1 buffers (0.0%), wrote 1 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=0.104 s, sync=0.004 s, total=0.117 s; sync files=2, longest=0.003 s, average=0.002 s; distance=1 kB, estimate=27 kB; lsn=0/1C85388, redo lsn=0/1C85330

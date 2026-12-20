@@ -9,7 +9,7 @@ import time
 import urllib.request
 
 ROOT=Path(__file__).resolve().parents[1]
-OUT=ROOT/'evidence/h7-2/disk-incident.json'
+OUT=ROOT/'evidence/incidents/disk-incident.json'
 NAME='ingser-h72-disk'
 if OUT.exists():raise SystemExit('Evidence already exists')
 report={'events':[], 'samples':[], 'filesystem':'isolated tmpfs 16MiB, not root/data disk'}

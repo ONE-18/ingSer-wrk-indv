@@ -1,4 +1,4 @@
-"""Read-only H7.3 snapshot. Does not initiate reboot or modify services."""
+"""Read-only reboot snapshot. Does not initiate reboot or modify services."""
 import argparse
 from datetime import datetime, timezone
 import hashlib
@@ -11,7 +11,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('phase', choices=['before', 'after'])
-parser.add_argument('--evidence-dir', type=Path, default=Path('evidence/h7-3'))
+parser.add_argument('--evidence-dir', type=Path, default=Path('evidence/reboot'))
 args = parser.parse_args()
 folder = ROOT / args.evidence_dir
 folder.mkdir(parents=True, exist_ok=True)

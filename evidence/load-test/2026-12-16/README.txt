@@ -1,4 +1,4 @@
-H7.1 — Carga de solo lectura en VM Uniovi
+Carga — Carga de solo lectura en VM Uniovi
 
 Evidencia histórica: 2026-12-16, 22:21:28–22:23:30 UTC.
 Base probada: 535efcb541562f1ca143f45f85b385ace81d78aa.
@@ -16,7 +16,7 @@ utilizado está en generator-executed.py, junto a los resultados históricos;
 no se atribuye una nueva ejecución a la versión parametrizada.
 
 Reproducción (desde la raíz; requiere autorización de ventana y destino):
-  uv run --locked python scripts/load_test.py --base-url https://156.35.165.37 --output reports/vm/h7-1-new-run
+  uv run --locked python scripts/load_test.py --base-url https://156.35.165.37 --output reports/vm/load-test-new-run
 
 Requiere despliegue Compose local, acceso Docker, Prometheus interno,
 httpx del entorno uv y certificado público local secrets/tls/servicedesk.crt.
@@ -26,4 +26,3 @@ Las lecturas CPU usan rate de 1 minuto y no son exclusivas de la API.
 memory_current no disponible se conserva como null, no como cero.
 
 No incluye secretos, cuerpos de respuestas de negocio ni datos personales.
-Project Viewer: proyecto ingSer-wrk-indv, objetivo #29, nota #176.

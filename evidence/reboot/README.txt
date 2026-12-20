@@ -1,4 +1,4 @@
-H7.3 — Reinicio real de la VM: fallo inicial, corrección y segundo ensayo
+Reinicio — Reinicio real de la VM: fallo inicial, corrección y segundo ensayo
 
 Entorno: 156.35.165.37, /home/uo283611/ingSer-wrk-indv.
 Base previa: 97c222886cf69236e2c52f21a30f21aa17331985.
@@ -39,10 +39,10 @@ StartedAt no identifican el instante de salud ni disponibilidad pública.
 Sin observación continua no se declara downtime exacto ni RTO medido.
 
 4. Reproducción de comprobaciones y límites
-uv run --locked python -m pytest -q evidence/h7-3/test_network_source.py
-uv run --locked python scripts/reboot_check.py before --evidence-dir evidence/h7-3/NUEVO-INTENTO
+uv run --locked python -m pytest -q evidence/reboot/test_network_source.py
+uv run --locked python scripts/reboot_check.py before --evidence-dir evidence/reboot/NUEVO-INTENTO
 # Solo después de autorizar y realizar un reinicio manual:
-uv run --locked python scripts/reboot_check.py after --evidence-dir evidence/h7-3/NUEVO-INTENTO
+uv run --locked python scripts/reboot_check.py after --evidence-dir evidence/reboot/NUEVO-INTENTO
 
 El checker consulta estado y crea evidencia: no reinicia ni repara servicios,
 ni sobrescribe snapshots. No debe repetirse un reboot solo para publicar.

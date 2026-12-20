@@ -12,7 +12,7 @@ import urllib.request
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / 'evidence/h7-2/cpu-regulated-incident.json'
+OUT = ROOT / 'evidence/incidents/cpu-regulated-incident.json'
 NAME = 'ingser-h72-cpu-' + uuid.uuid4().hex[:10]
 report = {'scenario': 'feedback-regulated CPU target 93 percent, maximum 660 seconds', 'events': [], 'samples': [], 'stress_name': NAME}
 if OUT.exists():
